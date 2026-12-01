@@ -338,7 +338,7 @@ test('控制台页签支持方向键与首尾跳转，保留草稿并将焦点�
   const tabs = () => ui.nodes().filter(node => node.props.role === 'tab');
   const selected = () => tabs().find(node => node.props['aria-selected']);
   const labelInput = () => ui.labels().find(node => node.children[0] === '角色名称（用于区分）').children.find(node => node?.type === 'input');
-  assert.equal(tabs().length, 6);
+  assert.equal(tabs().length, 7);
   assert.equal(tabs().filter(node => node.props.tabIndex === 0).length, 1);
   assert.equal(ui.button('保存控制台设置').props.disabled, true);
   labelInput().props.onChange({ target: { value: '未保存的角色名称' } }); ui.render();
@@ -349,7 +349,7 @@ test('控制台页签支持方向键与首尾跳转，保留草稿并将焦点�
     ui.render();
   };
   key('ArrowRight'); assert.equal(selected().props.id, 'fc-tab-private'); assert.equal(focused, 1);
-  key('End'); assert.equal(selected().props.id, 'fc-tab-desktop'); assert.equal(focused, 5);
+  key('End'); assert.equal(selected().props.id, 'fc-tab-desktop'); assert.equal(focused, tabs().length - 1);
   assert.match(ui.text(), /轮换时间单独保存/);
   key('ArrowRight'); assert.equal(selected().props.id, 'fc-tab-role'); assert.equal(focused, 0);
   assert.equal(labelInput().props.value, '未保存的角色名称');
