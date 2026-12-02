@@ -359,6 +359,27 @@ test('桌宠投影只保留公开文字，不转发思考、工具参数和工�
   assert.equal(petEvent({ type: 'developer/message', data: { text: 'internal' } }), undefined);
 });
 
+test('桌宠始终发到陪伴主对话，切换前台、暂停和过期草稿都不会发到项目聊天', async t => {
+  let target = 'session-main';
+  const prompts = [], messages = [];
+  const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stdin: new PassThrough(), kill() {} });
+  child.stdin.on('data', data => messages.push(JSON.parse(data)));
+  const pet = createDesktopPet({ on() {}, effect: fn => t.after(fn()), get: n => n === 'sessionController' ? { prompt: args => prompts.push(args) } : null }, {
+    supported: true, lastSessionId: 'session-project', companion: {
+      desktopTarget: () => target, local: async sid => 'session-' + sid === target,
+    }, saveSession() { assert.fail('主对话不应改写最近前台会话'); },
+    launch() { queueMicrotask(() => child.stdout.write('{"kind":"ready"}\n')); return child; },
+  });
+  await pet.open(); assert.equal(pet.status().sessionId, target);
+  const bound = messages.find(m => m.kind === 'bind');
+  pet.foreground('session-project'); assert.equal(pet.status().sessionId, target);
+  const send = () => child.stdout.write(JSON.stringify({ kind: 'send', id: 'draft', text: '你好', generation: bound.generation,
+    sessionId: bound.sessionId, chatGeneration: bound.chatGeneration }) + '\n');
+  send(); await wait(); assert.deepEqual(prompts.map(p => p.sessionId), ['session-main']);
+  target = ''; pet.syncHome(); pet.foreground('session-project');
+  send(); await wait(); assert.equal(prompts.length, 1); assert.equal(pet.status().sessionId, null);
+});
+
 test('工作区控制须等待原生确认，切换会话取消旧请求且拒绝迟到结果', async () => {
   const cleanup = [], messages = [], targets = [];
   const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stdin: new PassThrough(), kill() {} });

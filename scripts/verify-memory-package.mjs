@@ -6,7 +6,9 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 
-const archive = path.resolve(process.argv[2] || 'artifacts/release/dsh-fish-console-0.16.0.tgz');
+const sourceRoot = fileURLToPath(new URL('../', import.meta.url));
+const sourceMeta = JSON.parse(fs.readFileSync(path.join(sourceRoot, 'package.json'), 'utf8'));
+const archive = path.resolve(process.argv[2] || `artifacts/release/${sourceMeta.name}-${sourceMeta.version}.tgz`);
 const run = args => {
   const result = spawnSync('tar', args, { encoding: 'utf8' });
   if (result.error || result.status !== 0) throw result.error || new Error(result.stderr);
@@ -15,19 +17,21 @@ const run = args => {
 const members = run(['-tzf', archive]).trim().split('\n');
 assert.ok(members.every(name => name.startsWith('package/') && !name.split('/').includes('..')));
 assert.ok(!members.some(name => /(?:^|\/)(?:test|node_modules|artifacts|sessions|backups)\//.test(name) || /\.(?:sqlite(?:-wal|-shm)?|log|tgz)$/.test(name)));
-for (const name of ['lib/memory/worker.js', 'lib/memory/store.js', 'lib/memory/client.js', 'lib/memory/semantic.js', 'lib/memory/importer.js', 'lib/client.js', 'docs/memory-system.md']) assert.ok(members.includes('package/' + name), 'missing ' + name);
+for (const name of ['lib/memory/worker.js', 'lib/memory/store.js', 'lib/memory/client.js', 'lib/memory/semantic.js', 'lib/memory/importer.js', 'lib/client.js', 'docs/memory-system.md',
+  'lib/memory/companion-host.js', 'lib/memory/session-policy.js', 'bin/prepare-memory.mjs', 'lib/proactive/service.js', 'lib/avatar/proactive-settings.js']) assert.ok(members.includes('package/' + name), 'missing ' + name);
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'fish-memory-package-'));
 let store;
 try {
   run(['-xzf', archive, '-C', temporary]);
   const root = path.join(temporary, 'package'), meta = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-  assert.equal(meta.version, '0.16.0');
-  const sourceRoot = fileURLToPath(new URL('../', import.meta.url));
+  assert.equal(meta.name, sourceMeta.name);
+  assert.equal(meta.version, sourceMeta.version);
   for (const member of members) {
     const relative = member.slice('package/'.length), packaged = path.join(root, relative);
     if (fs.statSync(packaged).isFile()) assert.deepEqual(fs.readFileSync(packaged), fs.readFileSync(path.join(sourceRoot, relative)), 'package/source differ: ' + relative);
   }
-  assert.match(fs.readFileSync(path.join(root, 'lib/host.js'), 'utf8'), /RUNTIME_VERSION = '0\.16\.0'/);
+  const host = await import(pathToFileURL(path.join(root, 'lib/host.js')));
+  assert.equal(host.RUNTIME_VERSION, sourceMeta.version);
   const { createMemoryStore } = await import(pathToFileURL(path.join(root, 'lib/memory/client.js')));
   const { loadMemoryConfig } = await import(pathToFileURL(path.join(root, 'lib/memory/config.js')));
   const configPath = path.join(temporary, 'new-home', 'config.json');

@@ -21,7 +21,7 @@ if (destination) {
 const modules = path.join(destination, 'node_modules');
 const descriptor = fs.openSync(archive, 'r');
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
-const required = ['cordis', 'dsh-agent', 'dsh-agent-loop', 'dsh-session', 'dsh-session-projection', 'dsh-system-prompt', 'dsh-tools', 'dsh-tool-executor-native', 'dsh-tool-executor-ptc', 'dsh-llm'].map(name => '@deepseek-ai/' + name);
+const required = ['cordis', 'dsh-agent', 'dsh-agent-loop', 'dsh-api-session-controller', 'dsh-session', 'dsh-session-projection', 'dsh-system-prompt', 'dsh-tools', 'dsh-tool-executor-native', 'dsh-tool-executor-ptc', 'dsh-llm'].map(name => '@deepseek-ai/' + name);
 const read = (offset, size) => {
   if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(size) || size < 0) throw new Error('Invalid archive offset');
   const value = Buffer.alloc(size);
