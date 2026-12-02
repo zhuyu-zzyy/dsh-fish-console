@@ -97,7 +97,7 @@ test('陪伴工作区自动接收提问，重新打开面板仍显示主对话�
   assert.equal(find('button', '15 秒后试问一次').disabled, false);
 });
 
-test('陪伴工作区紧接在角色信息上方，切换八个标签保留管理草稿，重开仍能进入主对话', { skip: !packages }, async t => {
+test('切换控制台和记忆子页保留陪伴工作区草稿，重开仍能进入主对话', { skip: !packages }, async t => {
   const require = createRequire(path.join(packages, 'fixture.cjs'));
   const { JSDOM } = require('jsdom'), React = require('react');
   const dom = new JSDOM('<main></main>', { url: 'http://localhost/' });
@@ -114,6 +114,7 @@ test('陪伴工作区紧接在角色信息上方，切换八个标签保留管�
     if (url === '/fish-console/config') result = { protocolVersion: 7, config, sessions: [], workspaces, companion: room };
     else if (url === '/fish-console/screen') result = { protocolVersion: 1, config: { version: 1, enabled: false, sessions: [] }, baseRevision: 'screen', status: {} };
     else if (url === '/fish-console/memory') result = { config: { enabled: false, companionEnabled: false, bindings: [] }, baseRevision: 'memory', status: {}, spaces: [], candidates: [], companion: room };
+    else if (url === '/fish-console/memory-backup/status') result = { spaces: [], detached: [] };
     else if (url === '/fish-console/companion') {
       if (opts.method === 'POST') {
         posts.push(JSON.parse(opts.body));
@@ -125,9 +126,11 @@ test('陪伴工作区紧接在角色信息上方，切换八个标签保留管�
     return { ok: true, status: 200, text: async () => JSON.stringify({ ...result, ok: true }) };
   };
   const slots = { inject: (_, fn) => fn(), register(options, component) { if (options.id === 'fish-console') Section = component; } };
-  const source = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8');
+  const source = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
+    .replace('/fish-console/memory-backup/panel.js?', new URL('../lib/memory-backup/panel.js', import.meta.url).href + '?');
   vm.runInNewContext(source, { window: { __ModuleLoader__: { load: v => { entry = v.factory(() => React); } } },
-    document, fetch, structuredClone, setTimeout, clearTimeout, setInterval, clearInterval });
+    document, fetch, structuredClone, setTimeout, clearTimeout, setInterval, clearInterval },
+    { importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER });
   entry.apply({ get: n => n === 'slots' ? slots : n === 'uiWorkspace' ? { openSession: id => navigations.push(id) } : null });
   const mount = async key => React.act(() => root.render(React.createElement(Section, { key })));
   const switchTab = key => React.act(() => document.getElementById('fc-tab-' + key).click());
@@ -172,18 +175,49 @@ test('陪伴工作区紧接在角色信息上方，切换八个标签保留管�
   await selectWorkspace('old');
   await React.act(() => button('设置主动提问').click());
   assert.equal(document.activeElement.id, 'fc-tab-proactive');
-  for (const key of ['proactive', 'desktop', 'screen', 'backup', 'memory', 'coverage', 'private', 'role']) {
+  assert.equal(document.getElementById('fc-tab-backup'), null);
+  for (const key of ['proactive', 'desktop', 'screen', 'memory', 'coverage', 'private', 'role']) {
     await switchTab(key);
     const tab = document.getElementById('fc-tab-' + key);
     assert.equal(tab.getAttribute('aria-selected'), 'true');
-    assert.equal(document.querySelectorAll('[role="tabpanel"]').length, 1);
     assert.equal(document.getElementById(tab.getAttribute('aria-controls')), panel());
     assert.equal(panel().getAttribute('aria-labelledby'), tab.id);
     assert.equal(document.querySelectorAll('section[aria-label="陪伴工作区"]').length, 1);
     assert.equal(card(), managedCard);
     assert.equal(card().closest('[hidden]'), null);
-    if (key === 'role') checkRoleOrder();
-    else assert.equal(panel().firstElementChild, card());
+    if (key === 'memory') {
+      const nav = panel().firstElementChild;
+      assert.equal(nav.getAttribute('aria-label'), '记忆功能');
+      assert.equal(nav.nextElementSibling, card());
+      const [manage, backup] = nav.querySelectorAll('[role="tab"]');
+      assert.deepEqual([manage.textContent, backup.textContent], ['记忆管理', '备份与恢复']);
+      const content = button => document.getElementById(button.getAttribute('aria-controls'));
+      const selected = button => {
+        assert.equal(button.getAttribute('aria-selected'), 'true');
+        assert.equal(content(button).getAttribute('aria-labelledby'), button.id);
+        assert.equal(content(button).hidden, false);
+        assert.equal(tab.getAttribute('aria-selected'), 'true');
+      };
+      selected(manage);
+      assert.match(content(manage).textContent, /启用全局记忆/);
+      assert.equal(content(backup).childElementCount, 0);
+      await React.act(() => manage.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })));
+      selected(backup);
+      assert.equal(document.activeElement, backup);
+      assert.equal(content(manage).hidden, true);
+      await switchTab('memory');
+      selected(backup);
+      assert.match(content(backup).textContent, /小肥鱼 · 记忆备份中心/);
+      const back = [...content(backup).querySelectorAll('button')].find(b => b.textContent === '打开记忆设置');
+      await React.act(() => back.click());
+      selected(manage);
+      assert.equal(document.activeElement, manage);
+      assert.equal(content(backup).childElementCount, 0);
+    } else {
+      assert.equal(document.querySelectorAll('[role="tabpanel"]').length, 1);
+      if (key === 'role') checkRoleOrder();
+      else assert.equal(panel().firstElementChild, card());
+    }
     assert.equal(card().querySelector('select').value, 'old');
     assert.ok(button('收起管理'));
   }
