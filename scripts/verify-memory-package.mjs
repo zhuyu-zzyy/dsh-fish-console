@@ -18,6 +18,7 @@ const members = run(['-tzf', archive]).trim().split('\n');
 assert.ok(members.every(name => name.startsWith('package/') && !name.split('/').includes('..')));
 assert.ok(!members.some(name => /(?:^|\/)(?:test|node_modules|artifacts|sessions|backups)\//.test(name) || /\.(?:sqlite(?:-wal|-shm)?|log|tgz)$/.test(name)));
 for (const name of ['lib/memory/worker.js', 'lib/memory/store.js', 'lib/memory/client.js', 'lib/memory/semantic.js', 'lib/memory/importer.js', 'lib/client.js', 'docs/memory-system.md',
+  'lib/memory-backup/service.js', 'lib/memory-backup/panel.js', 'docs/memory-backup.md',
   'lib/memory/companion-host.js', 'lib/memory/session-policy.js', 'bin/prepare-memory.mjs', 'lib/proactive/service.js', 'lib/avatar/proactive-settings.js']) assert.ok(members.includes('package/' + name), 'missing ' + name);
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'fish-memory-package-'));
 let store;

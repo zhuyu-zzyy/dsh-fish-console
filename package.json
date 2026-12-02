@@ -1,13 +1,13 @@
 {
   "name": "dsh-fish-console",
-  "version": "0.16.1",
+  "version": "0.16.2",
   "description": "工作区人设和能力控制台",
   "type": "module",
   "repository": { "type": "git", "url": "git+https://github.com/zhuyu-zzyy/dsh-fish-console.git" },
   "main": "lib/host.js",
   "bin": { "dsh-fish-console-prepare-memory": "bin/prepare-memory.mjs" },
   "exports": { ".": "./lib/host.js", "./client": "./lib/client.js", "./package.json": "./package.json" },
-  "files": ["lib", "bin/prepare-memory.mjs", "cordis.patch.yml", "README.md", "docs/memory-system.md", "docs/memory-phase1.md", "docs/memory-management.md"],
+  "files": ["lib", "bin/prepare-memory.mjs", "cordis.patch.yml", "README.md", "docs/memory-system.md", "docs/memory-phase1.md", "docs/memory-management.md", "docs/memory-backup.md"],
   "engines": { "node": ">=24", "dsh": ">=0.2.2-rc.1" },
   "dsh": { "bundle": { "patch": "./cordis.patch.yml" }, "client": { "platform": "web", "inject": ["slots"], "external": ["react"] } },
   "scripts": {

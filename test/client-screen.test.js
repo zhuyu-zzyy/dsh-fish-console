@@ -343,7 +343,8 @@ test('控制台页签支持方向键与首尾跳转，保留草稿并将焦点�
   const tabs = () => ui.nodes().filter(node => node.props.role === 'tab');
   const selected = () => tabs().find(node => node.props['aria-selected']);
   const labelInput = () => ui.labels().find(node => node.children[0] === '角色名称（用于区分）').children.find(node => node?.type === 'input');
-  assert.equal(tabs().length, 7);
+  assert.equal(tabs().length, 8);
+  assert.equal(tabs().filter(node => node.props.id === 'fc-tab-backup').length, 1);
   assert.equal(tabs().filter(node => node.props.id === 'fc-tab-proactive').length, 1);
   assert.equal(tabs().filter(node => node.props.tabIndex === 0).length, 1);
   assert.equal(ui.button('保存控制台设置').props.disabled, true);

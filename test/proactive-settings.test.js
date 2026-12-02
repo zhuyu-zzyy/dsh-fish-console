@@ -97,7 +97,7 @@ test('陪伴工作区自动接收提问，重新打开面板仍显示主对话�
   assert.equal(find('button', '15 秒后试问一次').disabled, false);
 });
 
-test('陪伴工作区紧接在角色信息上方，切换七个标签保留管理草稿，重开仍能进入主对话', { skip: !packages }, async t => {
+test('陪伴工作区紧接在角色信息上方，切换八个标签保留管理草稿，重开仍能进入主对话', { skip: !packages }, async t => {
   const require = createRequire(path.join(packages, 'fixture.cjs'));
   const { JSDOM } = require('jsdom'), React = require('react');
   const dom = new JSDOM('<main></main>', { url: 'http://localhost/' });
@@ -172,7 +172,7 @@ test('陪伴工作区紧接在角色信息上方，切换七个标签保留管�
   await selectWorkspace('old');
   await React.act(() => button('设置主动提问').click());
   assert.equal(document.activeElement.id, 'fc-tab-proactive');
-  for (const key of ['proactive', 'desktop', 'screen', 'memory', 'coverage', 'private', 'role']) {
+  for (const key of ['proactive', 'desktop', 'screen', 'backup', 'memory', 'coverage', 'private', 'role']) {
     await switchTab(key);
     const tab = document.getElementById('fc-tab-' + key);
     assert.equal(tab.getAttribute('aria-selected'), 'true');
