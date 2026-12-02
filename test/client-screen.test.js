@@ -300,11 +300,12 @@ test('角色页只按工作区绑定，私聊选择不创建会话覆盖且限�
   const { mount, registrations, server } = harness({ roleSnapshot });
   const ui = await mount(registrations.get('fish-console').component);
   assert.equal(ui.button('工具权限'), undefined);
-  ui.button('工作区绑定').props.onClick(); ui.render();
+  assert.equal(ui.button('工作区绑定'), undefined);
+  assert.ok(ui.nodes().some(n => n.type === 'summary' && n.children.includes('项目会话角色（可选）')));
   assert.ok(!ui.text().includes('会话单独绑定')); assert.ok(!ui.text().includes('搜索会话'));
-  assert.equal(ui.labels().filter(n => n.children.some(c => c?.type === 'input' && c.props.type === 'checkbox')).length, 2);
-  ui.button('与我私聊').props.onClick(); ui.render();
   const checkbox = title => ui.labels().find(n => n.children.includes(title)).children.find(n => n?.type === 'input');
+  assert.equal(checkbox('工作区 A').props.checked, true); assert.equal(checkbox('工作区 B').props.checked, false);
+  ui.button('与我私聊').props.onClick(); ui.render();
   assert.equal(checkbox('私聊 A').props.disabled, false); assert.equal(checkbox('私聊 B').props.disabled, true);
   checkbox('私聊 A').props.onChange(); ui.render();
   await ui.button('保存控制台设置').props.onClick();
@@ -322,11 +323,15 @@ test('旧版控制台协议只提示刷新，不能继续编辑或保存工具�
   ui.unmount();
 });
 
-test('只在工作区设置提供桌宠入口，不再注册聊天输入框角色面板', async () => {
+test('大肥鱼工作区是桌宠、记忆和主动提问的唯一设置入口', async () => {
   const { registrations, mount } = harness();
+  const sections = [...registrations.values()].filter(entry => entry.options.name === 'settings.section');
+  assert.deepEqual(sections.map(entry => [entry.options.id, entry.options.label()]), [['fish-console', '大肥鱼工作区']]);
   assert.equal([...registrations.values()].some(entry => entry.options.name === 'conversation.input.dock'), false);
   const ui = await mount(registrations.get('fish-console').component);
   assert.ok(ui.button('桌宠'));
+  assert.ok(ui.button('记忆'));
+  assert.ok(ui.button('主动提问'));
   ui.button('桌宠').props.onClick(); ui.render();
   assert.match(ui.text(), /桌宠设置在下方直接生效/);
   ui.unmount();
@@ -339,6 +344,7 @@ test('控制台页签支持方向键与首尾跳转，保留草稿并将焦点�
   const selected = () => tabs().find(node => node.props['aria-selected']);
   const labelInput = () => ui.labels().find(node => node.children[0] === '角色名称（用于区分）').children.find(node => node?.type === 'input');
   assert.equal(tabs().length, 7);
+  assert.equal(tabs().filter(node => node.props.id === 'fc-tab-proactive').length, 1);
   assert.equal(tabs().filter(node => node.props.tabIndex === 0).length, 1);
   assert.equal(ui.button('保存控制台设置').props.disabled, true);
   labelInput().props.onChange({ target: { value: '未保存的角色名称' } }); ui.render();
@@ -349,14 +355,19 @@ test('控制台页签支持方向键与首尾跳转，保留草稿并将焦点�
     ui.render();
   };
   key('ArrowRight'); assert.equal(selected().props.id, 'fc-tab-private'); assert.equal(focused, 1);
-  key('End'); assert.equal(selected().props.id, 'fc-tab-desktop'); assert.equal(focused, tabs().length - 1);
-  assert.match(ui.text(), /轮换时间单独保存/);
+  key('ArrowRight'); assert.equal(selected().props.id, 'fc-tab-coverage'); assert.equal(focused, 2);
+  key('End'); assert.equal(selected().props.id, 'fc-tab-proactive'); assert.equal(focused, tabs().length - 1);
+  const panel = ui.nodes().find(node => node.props.id === selected().props['aria-controls']);
+  assert.equal(panel.props.role, 'tabpanel');
+  assert.equal(panel.props['aria-labelledby'], selected().props.id);
   key('ArrowRight'); assert.equal(selected().props.id, 'fc-tab-role'); assert.equal(focused, 0);
   assert.equal(labelInput().props.value, '未保存的角色名称');
   assert.equal(ui.button('保存控制台设置').props.disabled, false);
+  key('ArrowLeft'); assert.equal(selected().props.id, 'fc-tab-proactive');
   key('ArrowLeft'); assert.equal(selected().props.id, 'fc-tab-desktop');
+  assert.match(ui.text(), /轮换时间单独保存/);
   key('Home'); assert.equal(selected().props.id, 'fc-tab-role');
-  key('Tab'); assert.equal(prevented, 5, 'Tab 使用浏览器默认焦点移动');
+  key('Tab'); assert.equal(prevented, 7, 'Tab 使用浏览器默认焦点移动');
   assert.equal(server.posts.length, 0, '切换页签不自动保存角色草稿');
   assert.equal(ui.nodes().filter(node => node.props.role === 'tabpanel' && !node.props.hidden).length, 1);
   const persona = ui.nodes().find(node => node.type === 'textarea');

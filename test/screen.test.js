@@ -10,7 +10,7 @@ const imageFrame = () => ({ data: imageBytes, mediaType: 'image/png', width: 120
 const agent = id => ({ session: { id, header: { cwd: os.tmpdir() }, requestHeader: () => ({ config: { provider: 'test-provider', model: 'vision-test' } }) }, phase: { kind: 'running', turn: 1 } });
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 
-async function fixture(fn, initial) {
+async function fixture(fn, initial, companion) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'fish-screen-service-test-'));
   const file = path.join(home, 'fish-console', 'screen.json');
   if (initial !== undefined) { fs.mkdirSync(path.dirname(file)); fs.writeFileSync(file, typeof initial === 'string' ? initial : JSON.stringify(initial)); }
@@ -32,7 +32,7 @@ async function fixture(fn, initial) {
   } };
   const getCatalog = () => ({ lookup: id => entries.get(id), isLive: a => agents.includes(a) });
   let configUnavailable = false;
-  const service = createScreenService({ ctx, home, getCatalog, isConfigUnavailable: () => configUnavailable,
+  const service = createScreenService({ ctx, home, getCatalog, companion, isConfigUnavailable: () => configUnavailable,
     getRouteIssues: async ids => {
       const issues = [];
       for (const id of ids) {
@@ -88,6 +88,41 @@ test('未授权会话、子代理、伪装代理及控制台配置读取失败�
   f.failConfig(); await assert.rejects(f.execute(), /配置读取失败/);
   assert.equal(f.calls.capture, 0); assert.equal(f.calls.resolve.length, 0);
 }));
+
+test('主对话需显式允许看屏幕，同一使用者换工作区后需新输入，换记忆空间需重新允许', async () => {
+  let room = { sessionId: 'local', grant: 'first', roleId: 'fish', principalId: '本人', spaceId: '日常' };
+  await fixture(async f => {
+    const save = async scope => {
+      const settings = f.service.snapshot();
+      return f.service.save({ ...settings.config, enabled: true, companionScope: scope }, settings.baseRevision);
+    };
+    await f.enable([]);
+    f.claim();
+    await assert.rejects(f.execute(), /没有屏幕授权/);
+    const scope = f.service.snapshot().status.homeScope;
+    await save(scope);
+    await assert.rejects(f.execute(), /授权/);
+    f.local.phase.turn++; f.claim();
+    await f.execute();
+    f.claim(f.other);
+    room = { ...room, sessionId: 'other', grant: 'second' };
+    assert.equal(f.service.snapshot().status.homeScope, scope);
+    await assert.rejects(f.execute(), /没有屏幕授权/);
+    await assert.rejects(f.execute(f.other), /没有屏幕授权/);
+    f.other.phase.turn++; f.claim(f.other);
+    await f.execute(f.other);
+    room = { ...room, spaceId: '另一空间', grant: 'third' };
+    f.other.phase.turn++; f.claim(f.other);
+    await assert.rejects(f.execute(f.other), /没有屏幕授权/);
+    await save(f.service.snapshot().status.homeScope);
+    f.other.phase.turn++; f.claim(f.other);
+    await f.execute(f.other);
+    await save('');
+    f.other.phase.turn++; f.claim(f.other);
+    await assert.rejects(f.execute(f.other), /没有屏幕授权/);
+    assert.equal(f.calls.capture, 3);
+  }, undefined, { current: () => room });
+});
 
 test('平台消息混入、后台输入、旧轮次和新授权均不能沿用本机输入证据', async () => fixture(async f => {
   await f.enable(); f.claim(); f.claim(f.local, 'qq');

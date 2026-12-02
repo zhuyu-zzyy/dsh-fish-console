@@ -6,7 +6,34 @@ import path from 'node:path';
 import { cleanConfig, defaultConfig, defaultRole, resolveRole, roleRevision, roleSections } from '../lib/roles.js';
 import { canonicalDirectory, workspacePath } from '../lib/paths.js';
 import { applyAssembly } from '../lib/policy.js';
-import { collectCatalog, createCatalogReader, validateBindings } from '../lib/catalog.js';
+import { collectCatalog, createCatalogReader, describeAgent, validateBindings } from '../lib/catalog.js';
+
+test('新私聊允许桌面初始化及改名事件，首条入队消息、历史或分支都会阻止首次授权', () => {
+  const agent = {
+    phase: { kind: 'idle' }, inbox: { hasPending: false },
+    session: { id: 'session-new', header: { isSeeded: false }, inheritedEventCount: 0, log: [] },
+  };
+  const fresh = () => describeAgent(agent).memoryGrantFresh;
+  assert.equal(fresh(), true);
+  for (const type of ['permission/preset', 'sandbox/mode', 'approval/policy', 'session/end-seed',
+    'agent-preset/selected', 'model/selection', 'session/title']) agent.session.log.push({ type, data: {} });
+  assert.equal(fresh(), true);
+  for (const event of [
+    { type: 'agent/inbox/spliced' }, { type: 'turn/start' }, { type: 'user/message' },
+    { type: 'assistant/message' }, { type: 'plugin/unknown' }, { type: 'session/end-seed', data: { inherited: true } },
+  ]) {
+    agent.session.log.push(event);
+    assert.equal(fresh(), false, event.type);
+    agent.session.log.pop();
+  }
+  agent.inbox.hasPending = true;
+  assert.equal(fresh(), false);
+  agent.inbox.hasPending = false;
+  for (const header of [{ isSeeded: true }, { parentSession: 'session-parent' }, { delegationDepth: 1 }]) {
+    agent.session.header = header;
+    assert.equal(fresh(), false);
+  }
+});
 
 function fixture() {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'fish-console-role-'));
