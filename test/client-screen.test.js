@@ -291,9 +291,10 @@ test('B站引导只滚动并聚焦正确字段，返回或结束时恢复高亮�
     }
 });
 
-test('角色页只按工作区绑定，私聊选择不创建会话覆盖且限制到当前角色工作区', async () => {
+test('与我私聊和统一角色共用工作区设置，已有私聊会话清单不参与选择', async () => {
   const { defaultConfig } = await import('../lib/roles.js');
   const config = defaultConfig(); config.bindings.workspaces = [{ workspace: '/a', roleId: 'role-default' }];
+  config.roles[0].privateChat.localSessions = ['a'];
   const roleSnapshot = { ok: true, protocolVersion: 7, baseRevision: 'roles', config,
     workspaces: [{ path: '/a', title: '工作区 A', available: true }, { path: '/b', title: '工作区 B', available: true }],
     sessions: [{ id: 'a', title: '私聊 A', workspace: '/a' }, { id: 'b', title: '私聊 B', workspace: '/b' }] };
@@ -306,11 +307,14 @@ test('角色页只按工作区绑定，私聊选择不创建会话覆盖且限�
   const checkbox = title => ui.labels().find(n => n.children.includes(title)).children.find(n => n?.type === 'input');
   assert.equal(checkbox('工作区 A').props.checked, true); assert.equal(checkbox('工作区 B').props.checked, false);
   ui.button('与我私聊').props.onClick(); ui.render();
-  assert.equal(checkbox('私聊 A').props.disabled, false); assert.equal(checkbox('私聊 B').props.disabled, true);
-  checkbox('私聊 A').props.onChange(); ui.render();
+  assert.ok(ui.nodes().some(n => n.type === 'summary' && n.children.includes('本机私聊工作区')));
+  assert.ok(!ui.labels().some(n => n.children.includes('私聊 A') || n.children.includes('私聊 B')));
+  assert.equal(checkbox('工作区 A').props.checked, true);
+  assert.equal(checkbox('工作区 B').props.checked, false);
+  checkbox('工作区 B').props.onChange({ target: { checked: true } }); ui.render();
   await ui.button('保存控制台设置').props.onClick();
   const sent = server.posts[0].body.config;
-  assert.deepEqual(sent.bindings, { workspaces: config.bindings.workspaces });
+  assert.deepEqual(sent.bindings.workspaces, [{ workspace: '/a', roleId: 'role-default' }, { workspace: '/b', roleId: 'role-default' }]);
   assert.deepEqual(sent.roles[0].privateChat.localSessions, ['a']);
   assert.equal(Object.hasOwn(sent.bindings, 'sessions'), false); ui.unmount();
 });

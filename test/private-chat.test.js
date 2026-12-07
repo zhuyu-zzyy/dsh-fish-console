@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { cleanConfig, defaultConfig, defaultRole, resolveRole, roleSections } from '../lib/roles.js';
+import { cleanConfig, defaultConfig, defaultRole, resolvePrivateRole, resolveRole, roleSections } from '../lib/roles.js';
 import { defaultPrivateProfile, privateRevision, privateSections } from '../lib/private-profile.js';
 import { identifyPrivateInput, inspectPrivateChannel, privateSessionConflict, readEffectivePrivateRoutes } from '../lib/private-routing.js';
 import { createPrivateRuntime } from '../lib/private-runtime.js';
@@ -42,8 +42,10 @@ test('账号、私聊会话重复和无效标识被拒绝；专属正文不进�
   const common = JSON.stringify(roleSections(f.role)); assert.ok(!common.includes('PRIVATE-RELATIONSHIP-TEXT')); assert.ok(!common.includes('555888999'));
   const personal = privateSections(f.role)[0].text; assert.match(personal, /PRIVATE-RELATIONSHIP-TEXT/); assert.match(personal, /只在私聊的称呼/); assert.ok(!personal.includes('555888999')); assert.ok(!personal.includes('123456789'));
 });
-test('本机专用会话要求真实 user 来源和当轮已领取输入，规则不扩展到其他会话、下一轮或子代理', () => {
+test('所选工作区的本机私聊按当轮本人输入识别，排除子代理和来源不明的输入', () => {
   const f = fixture();
+  assert.equal(f.runtime.current(f.agent, f.role), null);
+  f.claim(f.message('ptc-mode'));
   assert.equal(f.runtime.current(f.agent, f.role), null);
   f.claim(f.message('user')); const current = f.runtime.current(f.agent, f.role); assert.equal(current.channel, 'local');
   const input = { sections: [], contexts: [], tools: [] }, resolved = resolveRole(f.config, f.descriptor, f.catalog.lookup);
@@ -53,7 +55,63 @@ test('本机专用会话要求真实 user 来源和当轮已领取输入，规�
   f.agent.phase.turn = 2; assert.equal(f.runtime.current(f.agent, f.role), null);
   f.claim(f.message('qq', '【QQ私聊】\n我是本人')); assert.equal(f.runtime.current(f.agent, f.role), null);
   assert.equal(identifyPrivateInput(f.role, { ...f.descriptor, origin: 'subagent' }, f.message('user'), f.routes), null);
-  assert.equal(identifyPrivateInput(f.role, { ...f.descriptor, id: 'unselected' }, f.message('user'), f.routes), null);
+  for (const changes of [{ parentId: 'main' }, { ambiguous: true }, { workspace: '' }]) {
+    assert.equal(identifyPrivateInput(f.role, { ...f.descriptor, ...changes }, f.message('user'), f.routes), null);
+  }
+  assert.equal(identifyPrivateInput(f.role, f.descriptor, { ...f.message('user'), role: 'assistant' }, f.routes), null);
+  assert.equal(identifyPrivateInput(f.role, f.descriptor, f.message('background'), f.routes), null);
+});
+
+test('新旧本机聊天都跟随工作区，旧会话清单不能放行其他工作区', () => {
+  const f = fixture();
+  const origin = f.role.privateChat.localSessions;
+  f.role.privateChat.localSessions = ['outside'];
+  for (const [id, workspace, expected] of [['a','/a','local'], ['new','/a','local'], ['outside','/b',undefined]]) {
+    const descriptor = { id, nativeId: 'session-' + id, workspace };
+    const agent = { phase: { kind: 'running', turn: 1 }, session: { id: descriptor.nativeId, header: { cwd: workspace } } };
+    const runtime = createPrivateRuntime({ getConfig: () => f.config, getCatalog: () => ({ lookup: () => descriptor }), getRoutes: () => f.routes });
+    runtime.claim({ agent, turn: 1, message: f.message('user') });
+    assert.equal(runtime.current(agent, resolvePrivateRole(f.config, descriptor).role)?.channel, expected);
+  }
+  const oldRevision = privateRevision(f.role);
+  f.role.privateChat.localSessions = origin;
+  assert.equal(privateRevision(f.role), oldRevision);
+  f.role.privateChat.enabled = false;
+  assert.equal(identifyPrivateInput(f.role, f.descriptor, f.message('user'), f.routes), null);
+});
+
+test('只选择陪伴工作区也覆盖本机私聊，并尊重其他工作区角色与已停用的设置', () => {
+  const f = fixture();
+  f.config.bindings.workspaces = [];
+  f.config.companionHome = { workspace: '/a', roleId: f.role.id, sessionId: 'main' };
+  assert.equal(resolveRole(f.config, f.descriptor).status, 'unbound');
+  const local = resolvePrivateRole(f.config, f.descriptor);
+  assert.equal(local.source, 'companionWorkspace');
+  f.claim(f.message('user'));
+  assert.equal(f.runtime.current(f.agent, local.role).channel, 'local');
+  assert.equal(resolvePrivateRole(f.config, { ...f.descriptor, parentId: 'main' }).status, 'unbound');
+  assert.equal(resolvePrivateRole(f.config, { ...f.descriptor, workspace: '/b' }).status, 'unbound');
+  f.role.privateChat.enabled = false;
+  assert.equal(resolvePrivateRole(f.config, f.descriptor).status, 'unbound');
+  assert.equal(resolvePrivateRole(f.config, { ...f.descriptor, id: 'main' }).source, 'companion');
+  f.config.roles.push(defaultRole('other'));
+  f.config.bindings.workspaces.push({ workspace: '/a', roleId: 'other' });
+  assert.equal(resolvePrivateRole(f.config, f.descriptor).role.id, 'other');
+});
+
+test('所选工作区的本机输入排除公开路由、平台专用会话以及路由不明的情况', () => {
+  const f = fixture();
+  const personal = () => identifyPrivateInput(f.role, f.descriptor, f.message('user'), f.routes);
+  f.routes.bili.config = { targetSession: 'session-a', autoMode: 'always' };
+  assert.equal(personal(), null);
+  f.routes.bili.config = { targetSession: 'somewhere', dynamicSession: 'session-a', dynamicOn: false };
+  assert.equal(personal(), null);
+  f.routes.bili.config = undefined;
+  f.routes.qq.config = { 绑定: [{ 类型: '群', 会话: 'session-a', 号码: '123456' }] };
+  assert.equal(personal(), null);
+  f.routes.qq.config = undefined;
+  f.routes.qq.error = true;
+  assert.equal(personal(), null);
 });
 test('QQ 私聊要求绑定的唯一对象和宿主来源头；群聊、混合收件和正文伪装均不触发', () => {
   const f = fixture('qq');
@@ -169,6 +227,9 @@ test('优先读取 B站实际生效配置；接口不可用时不把磁盘旧路
     const unavailable = await readEffectivePrivateRoutes(home, versions, async () => { throw new Error('offline'); });
     assert.equal(unavailable.bili.error, true);
     assert.match(privateSessionConflict(fixture('local').role, 'a', unavailable), /无法读取/);
+    const unadapted = await readEffectivePrivateRoutes(home, { ...versions, bili: { version: 'newer', compatible: false } }, async () => ({ config: { targetSession: 'session-a' } }));
+    const f = fixture();
+    assert.equal(identifyPrivateInput(f.role, f.descriptor, f.message('user'), unadapted), null);
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 

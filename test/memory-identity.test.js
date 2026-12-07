@@ -109,6 +109,31 @@ test('ownership change invalidates in-flight retrieval and cannot silently reuse
   assert.equal(await restarted.rejectTurn(f.agent), true);
 });
 
+test('workspace intake requires a matching local enqueue strictly after consent and resumption', async t => {
+  const f = await fixture(t);
+  const grant = { workspace:f.workspace, roleId:'role-default', principalId:'person-a', spaceId:'companion-a', since:100 };
+  f.setMemory({ version:1, enabled:true, companionEnabled:true, bindings:[], workspaceGrants:[grant] });
+  let resumed = 0;
+  const identity = createMemoryIdentity({ ...f.options, intakeSince:()=>resumed, enrollWorkspace:()=>true });
+  f.agent.session.isOwnSeq = seq => seq === 1;
+  function captured(time, seq=1, sameContent=true) {
+    const turn = ++f.agent.phase.turn;
+    const message = { id:'m'+turn, role:'user', source:{kind:'user'}, content:[{type:'text',text:'新输入'}] };
+    const enqueued = sameContent ? message : {...message,content:[{type:'text',text:'另一次输入'}]};
+    f.agent.session.log = [{type:'agent/inbox/spliced',seq,time,data:{inserted:[enqueued]}}];
+    identity.claim({agent:f.agent,turn,message});
+    return !!identity.capturePrivateSource(f.agent);
+  }
+  assert.equal(captured(99),false);
+  assert.equal(captured(100),false);
+  assert.equal(captured(101),true);
+  assert.equal(captured(102,2),false);
+  assert.equal(captured(103,1,false),false);
+  resumed = 120;
+  assert.equal(captured(110),false);
+  assert.equal(captured(121),true);
+});
+
 test('disabled or removed settings retain protection of already used memory sessions', async t => {
   const f = await fixture(t, 'work');
   assert.ok(await f.service.resolveTurn(f.agent));
