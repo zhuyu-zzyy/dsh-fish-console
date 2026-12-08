@@ -7,6 +7,8 @@ from fastapi import FastAPI
 from sqlalchemy import text
 
 from app.api.desktop import desktop_routes
+from app.api.companionship import companion_routes
+from app.api.memory import memory_routes
 from app.api.delegations import delegation_routes
 from app.api.routes import routes
 from app.api.runtime import runtime_routes
@@ -16,6 +18,11 @@ from app.core.config import Settings
 from app.core.db import connect
 from app.core.version import SCHEMA_REVISION, build_id
 from app.service.chat import ChatService
+from app.service.companion_scheduler import CompanionScheduler
+from app.service.perception import Perception
+from app.stores.mac_screen import LocalScreen
+from app.service.preference_memory import MemoryEngine
+from app.service.memory_backup import MemoryArchives
 from app.service.desktop import Desktop
 from app.stores.pet_window import PetWindow
 from app.service.delegations import Delegations
@@ -51,10 +58,17 @@ def create_app(settings: Settings | None = None, *, model=None, start_worker=Tru
     registry = ToolRegistry(external=(delegated.tool,))
     replies = ReplyService(sessions, gateway, qq_client,registry=registry,delegations=delegated)
 
+    archives = MemoryArchives(sessions)
+    window = PetWindow(settings.pet_directory)
+    scheduler = CompanionScheduler(sessions,chat,qq_client,window,settings.qq_app_id)
+    perception = Perception(sessions,settings.qq_app_id,LocalScreen(),gateway)
+
     @asynccontextmanager
     async def lifespan(app):
         stop = Event()
         threads = [Thread(target=worker, args=(replies, stop), name=f"fish-replies-{i}", daemon=True) for i in range(2)]
+        threads.append(Thread(target=archives.worker, args=(stop,), name="fish-memory-backups", daemon=True))
+        threads.append(Thread(target=scheduler.worker, args=(stop,), name="fish-companion", daemon=True))
         if qq_client:
             listener = QQListener(sessions, qq_client, chat, qq_message)
             threads.append(Thread(target=listener.run, args=(stop,), name="fish-qq", daemon=True))
@@ -75,6 +89,7 @@ def create_app(settings: Settings | None = None, *, model=None, start_worker=Tru
                     await asyncio.to_thread(thread.join)
             if qq_client:
                 qq_client.close()
+            perception.clear()
             gateway.close()
             engine.dispose()
 
@@ -84,7 +99,9 @@ def create_app(settings: Settings | None = None, *, model=None, start_worker=Tru
     app.include_router(routes(chat, settings.ingest_token, settings.admin_token, monitors))
     tasks = RuntimeTasks(sessions, registry, gateway, delegated)
     app.include_router(delegation_routes(delegated,settings.settings_token))
-    app.include_router(desktop_routes(Desktop(sessions,settings.qq_app_id,PetWindow(settings.pet_directory)),settings.settings_token))
+    app.include_router(memory_routes(MemoryEngine(sessions,settings.qq_app_id),archives,settings.settings_token))
+    app.include_router(companion_routes(scheduler,perception,settings.settings_token,settings.admin_token,monitors))
+    app.include_router(desktop_routes(Desktop(sessions,settings.qq_app_id,window),settings.settings_token))
     app.include_router(runtime_routes(chat, tasks, settings.admin_token, monitors, settings.settings_token))
     app.include_router(settings_routes(AgentSettings(sessions, settings.qq_app_id), settings.settings_token))
     return app

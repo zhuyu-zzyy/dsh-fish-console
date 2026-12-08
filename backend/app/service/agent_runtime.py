@@ -11,12 +11,13 @@ from sqlalchemy import select
 from app.context_engine import builder
 from app.context_engine.budget import BudgetExceeded
 from app.context_engine.policies import Policy
-from app.crud import identity, jobs, runtime
+from app.crud import companionship, identity, jobs, runtime
 from app.models.chat import Room
 from app.models.identity import AgentSession, RunIdentity
 from app.models.runtime import InferenceStep, RuntimeTask, ToolExecution
 from app.schemas.runtime import Limits, ToolCall, ToolContext
 from app.service.agent_context import for_run
+from app.service.preference_memory import mark_exposure
 from app.service.tool_executor import ToolExecutor
 from app.skills.companion import render_role
 from app.skills.tools import ToolRegistry
@@ -68,6 +69,11 @@ class AgentRuntime:
         room = db.get_one(Room, run.room_id)
         if room.channel == "qq" and (not self.qq_client or room.bot_id != self.qq_client.app_id):
             denied = "qq_account_unavailable"
+        if not denied and run.reason == "proactive":
+            job = companionship.run_task(db,run.id)
+            target = db.get_one(Room,job.room_id)
+            if not self.qq_client or target.bot_id != self.qq_client.app_id:
+                denied = "qq_account_unavailable"
         if denied:
             raise StopRun(denied)
         return audit, version, room
@@ -249,6 +255,8 @@ class AgentRuntime:
             if features.get("native_tool_call") and features.get("tool_feedback") and self.limits.tools
             else []
         )
+        if run.reason == "proactive":
+            tools = []
         calls = runtime.calls(db, run_id)
         if self.delegations:
             external = [
@@ -275,6 +283,11 @@ class AgentRuntime:
         cap = Policy().input_cap(room.kind)
         persona = render_role(version.document, audit.owner_match)
         turn = for_run(db, run, audit)
+        # The estimator can see candidate materials before the final budget trim.
+        recalled = tuple(m for m in turn.materials if m.kind == "memory")
+        mark_exposure(db, audit, recalled)
+        if recalled:
+            audit.memory_decision = "authorized_scoped_recall"
 
         def assemble(definitions):
             extra = sum(len(json.dumps(x, ensure_ascii=False).encode()) + 16 for x in [*definitions, *prior])

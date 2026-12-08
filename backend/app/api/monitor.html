@@ -31,7 +31,7 @@ main{margin:22px auto}.card{background:var(--card);border:1px solid var(--line);
 <section class="grid" id="panel" hidden>
 <aside class="card"><div class="bar"><h2>会话</h2><small id="fresh"></small></div>
 <div class="bar"><select id="channel" aria-label="会话渠道"><option value="">全部渠道</option><option value="qq">QQ 官方机器人</option><option value="simulator">模拟渠道</option></select><small id="qqState"></small></div>
-<div id="rooms"></div>
+<small id="companionStatus"></small><div id="rooms"></div>
 <div class="pager"><button id="olderRooms">上一页</button><button id="moreRooms">下一页</button></div></aside>
 <section class="card"><div class="bar"><div><small id="kind">消息时间线</small><h2 id="title">请选择会话</h2></div><div class="pager"><button id="prev">较早消息</button><button id="next">较新消息</button></div></div>
 <ol id="timeline"></ol><section id="detail" hidden><div class="bar"><h3>回复记录</h3><button id="closeDetail">收起</button></div><dl id="fields"></dl></section></section></section>
@@ -187,6 +187,8 @@ async function refresh() {
     el("login").hidden = true;
     el("logout").hidden = false;
     el("panel").hidden = false;
+    const companion=await query("companion-status");
+    el("companionStatus").textContent="主动陪伴"+(companion.enabled?"已开":"已关")+" · 等待回复 "+(companion.tasks.waiting||0)+" · 记忆召回 "+companion.memory_runs+" 次 · 感知"+(companion.screen_active?"已开":"已关");
     el("error").textContent = "";
     room = rooms.find(r => r.id === room?.id) || rooms[0] || null;
     showRooms(rooms);

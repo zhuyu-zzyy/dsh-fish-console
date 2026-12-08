@@ -134,12 +134,25 @@ with psycopg.connect(dbname='restored') as db:
             )
             return row, task
 
+        def desktop_receipts(client):
+            result = []
+            for number in (24,25):
+                entry=client.get("/v1/admin/runs/"+str(number),headers=headers).raise_for_status().json()
+                receipt=entry["delivery"]
+                require(entry["identity"]["owner_match"] and entry["status"]=="qq_accepted" and receipt["http_status"]==200
+                        and receipt["attempts"]==1 and receipt["trace_id"] and receipt["outbound_id"],"Desktop receipt missing")
+                result.append(entry)
+            return result
+
+        desktop_baseline = None
         owner_baseline = None
-        if baseline_revision in {"0005_agent_runtime","0006_external_delegations"}:
+        if baseline_revision in {"0005_agent_runtime","0006_external_delegations","0007_desktop_pet","0008_preference_memory"}:
             with server(
                 work, "previous", dict(env, PYTHONPATH=str(old / "scripts")), "rollback_monitor:readonly_app"
             ) as client:
                 owner_baseline=owner_receipt(client)
+                if baseline_revision in {"0007_desktop_pet","0008_preference_memory"}:
+                    desktop_baseline=desktop_receipts(client)
         py("-m", "alembic", "upgrade", "head")
         with server(work, "candidate", env) as client:
             result["health"] = check_api(client, saved["run14"], env)
@@ -190,6 +203,7 @@ with psycopg.connect(dbname='restored') as db:
             check_api(client, saved["run14"], env)
             require(get(client, f"runs/{rid}") == record, "Rollback changed the new QQ receipt")
             if owner_baseline:require(owner_receipt(client)==owner_baseline,"Rollback changed #21")
+            if desktop_baseline:require(desktop_receipts(client)==desktop_baseline,"Rollback changed #24 or #25")
             require(client.post("/v1/simulator/messages", json={}).status_code == 503, "Rollback accepts ingest")
         py("-m", "alembic", "upgrade", "head")
         with server(work, "candidate", env) as client:
@@ -199,11 +213,12 @@ with psycopg.connect(dbname='restored') as db:
                 "Re-upgrade lost a checkpoint or receipt",
             )
             if owner_baseline:require(owner_receipt(client)==owner_baseline,"Re-upgrade changed #21")
+            if desktop_baseline:require(desktop_receipts(client)==desktop_baseline,"Re-upgrade changed #24 or #25")
         with psycopg.connect(host=env["PGHOST"], port=26411, user="fish_drill", dbname="restored") as db:
             db.execute("SET LOCAL TIME ZONE 'UTC'")
             require(run_evidence(db) == saved["run14"], "Historic group quote or receipt changed")
         result.update(
-            previous_revision=baseline_revision,run21_preserved=bool(owner_baseline),
+            previous_revision=baseline_revision,run21_preserved=bool(owner_baseline),run24_25_preserved=bool(desktop_baseline),
             rollback_retained_new_qq_receipt=True,
             reupgrade_retained_steps=True,
             run14=saved["run14"],

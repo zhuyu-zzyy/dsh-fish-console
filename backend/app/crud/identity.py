@@ -5,6 +5,7 @@ import json
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
+from app.crud import companionship, memory
 from app.models.chat import Message, Outbox, ReplyRun, Room
 from app.models.identity import Agent, AgentSession, Principal, Role, RoleVersion, RunIdentity, Workspace
 
@@ -70,8 +71,14 @@ def authorize(db, run):
         return audit, None, "audience_mismatch"
     if owner != audit.owner_match or (owner and control.owner_generation != audit.owner_generation):
         return audit, None, "binding_changed"
-    if audit.memory_decision != MEMORY_DECISION:
+    if audit.memory_decision not in {MEMORY_DECISION, "authorized_scoped_recall"}:
         return audit, None, "unsupported_memory_policy"
+    if audit.memory_decision == "authorized_scoped_recall" and not memory.valid_exposure(db, audit):
+        return audit, None, "memory_authorization_changed"
+    if run.reason == "proactive":
+        denied=companionship.check_run(db,run)
+        if denied:
+            return audit,None,denied
     return audit, version, None
 
 

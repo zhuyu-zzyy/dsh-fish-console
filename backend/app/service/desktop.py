@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from time import monotonic
-from app.crud import desktop, identity, runtime
+from app.crud import desktop, identity, runtime, companionship
 from app.schemas.desktop import PetOptions
 from app.utils.clock import now
 
@@ -107,6 +107,16 @@ class DesktopFeed:
                 # An OS suspend or a stalled client must not turn backlog into speech.
                 if (now() - datetime.fromisoformat(item["at"])).total_seconds() > 5:
                     self.runs.pop(key, None)
+                    continue
+                if kind in {"companion.pet_start","companion.pet_text"}:
+                    task=companionship.run_task(db,key)
+                    if task and task.target=="pet" and task.state=="pet_pending" and ctx["active"] and task.room_id==ctx["owner_room"]:
+                        if not companionship.allowed(db,task,companionship.policy(db)):
+                            event={"kind":"activity","id":item["id"],"at":item["at"],"run":key,"selected":True,
+                                   "state":"started" if kind=="companion.pet_start" else "completed"}
+                            if kind=="companion.pet_text":
+                                event["text"]=desktop.proactive_text(db,key)
+                            packets.append(event)
                     continue
                 if kind == "agent.started" or (
                     kind == "task.state" and data.get("state") == "pending"
