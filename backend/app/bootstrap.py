@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from sqlalchemy import text
 
 from app.api.routes import routes
+from app.api.runtime import runtime_routes
 from app.api.settings import settings_routes
 from app.api.qq_events import message as qq_message
 from app.core.config import Settings
@@ -16,6 +17,7 @@ from app.service.chat import ChatService
 from app.service.agent_settings import AgentSettings
 from app.service.monitor_sessions import MonitorSessions
 from app.service.replies import ReplyService
+from app.service.runtime_tasks import RuntimeTasks
 from app.service.qq_connection import QQListener
 from app.stores.kimi import Kimi
 from app.stores.qq import QQClient
@@ -69,6 +71,9 @@ def create_app(settings: Settings | None = None, *, model=None, start_worker=Tru
 
     app = FastAPI(title="小肥鱼陪伴服务", lifespan=lifespan)
     app.state.build = build_id()
-    app.include_router(routes(chat, settings.ingest_token, settings.admin_token, MonitorSessions(sessions, settings.admin_token)))
+    monitors = MonitorSessions(sessions, settings.admin_token)
+    app.include_router(routes(chat, settings.ingest_token, settings.admin_token, monitors))
+    tasks = RuntimeTasks(sessions, replies.runtime.registry, gateway)
+    app.include_router(runtime_routes(chat, tasks, settings.admin_token, monitors, settings.settings_token))
     app.include_router(settings_routes(AgentSettings(sessions, settings.qq_app_id), settings.settings_token))
     return app

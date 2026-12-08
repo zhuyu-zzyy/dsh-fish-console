@@ -72,7 +72,7 @@ class RunView(BaseModel):
     status: RunStatus
     reason: str
     attempts: int
-    channel: Literal["simulator", "qq"] = "simulator"
+    channel: Literal["simulator", "qq", "companion"] = "simulator"
     delivery: dict | None = None
     model: str | None
     provider_id: str | None

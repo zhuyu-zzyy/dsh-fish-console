@@ -8,6 +8,7 @@ from app.enums.chat import ACTIVE, RunStatus
 from app.models.chat import Outbox, ReplyRun, Room, RunEvent, StreamCursor, Message
 from app.utils.clock import now
 from .timeline import append
+from . import runtime
 
 
 MAX_ATTEMPTS = 3
@@ -16,6 +17,8 @@ LEASE_SECONDS = 180
 
 def transition(db: Session, run: ReplyRun, status: RunStatus):
     run.status = status
+    if status == RunStatus.QUEUED:
+        runtime.ensure_task(db, run.id)
     # Serializing cursor allocation also serializes commit order for resumable SSE.
     seq = db.scalar(update(StreamCursor).where(StreamCursor.id == 1)
                     .values(value=StreamCursor.value + 1).returning(StreamCursor.value))
@@ -27,7 +30,8 @@ def next_job(db: Session):
     blocked = exists(select(earlier.id).where(earlier.room_id == ReplyRun.room_id,
                      earlier.id < ReplyRun.id, earlier.status.in_(ACTIVE)))
     stmt = select(ReplyRun).where(ReplyRun.status.in_(ACTIVE), ReplyRun.available_at <= now(), ~blocked)
-    return db.scalar(stmt.order_by(ReplyRun.available_at, ReplyRun.id).limit(1).with_for_update(skip_locked=True))
+    return db.scalar(stmt.order_by(ReplyRun.available_at, ReplyRun.id).limit(1)
+                     .with_for_update(skip_locked=True, key_share=True))
 
 
 def claim(db: Session, run: ReplyRun) -> str:
@@ -40,7 +44,8 @@ def claim(db: Session, run: ReplyRun) -> str:
 
 
 def owned(db: Session, run_id: int, lease: str, status=RunStatus.GENERATING) -> ReplyRun | None:
-    return db.scalar(select(ReplyRun).filter_by(id=run_id, lease=lease, status=status).with_for_update())
+    # PostgreSQL FOR NO KEY UPDATE serializes workers while allowing the cancellation event FK to be checked.
+    return db.scalar(select(ReplyRun).filter_by(id=run_id, lease=lease, status=status).with_for_update(key_share=True))
 
 
 def enqueue_delivery(db: Session, run: ReplyRun, text: str):
@@ -50,7 +55,7 @@ def enqueue_delivery(db: Session, run: ReplyRun, text: str):
     transition(db, run, RunStatus.PENDING_DELIVERY)
 
 
-def deliver_simulated(db: Session, run: ReplyRun, display_name: str):
+def deliver_local(db: Session, run: ReplyRun, display_name: str):
     out = db.get_one(Outbox, run.id)
     room = db.get_one(Room, run.room_id, with_for_update=True)
     trigger = db.get_one(Message, run.trigger_id)
@@ -58,7 +63,7 @@ def deliver_simulated(db: Session, run: ReplyRun, display_name: str):
                  display_name=display_name, text=out.text, mentions=[], reply_to=trigger.external_id,
                  input_hash=None, sent_at=now())
     out.delivered_message_id = msg.id
-    transition(db, run, RunStatus.SIMULATED_DELIVERED)
+    transition(db, run, RunStatus.LOCAL_COMPLETED if room.channel == "companion" else RunStatus.SIMULATED_DELIVERED)
 
 
 def failure(db: Session, run: ReplyRun, reason: str, retryable: bool):

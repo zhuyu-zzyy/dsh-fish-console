@@ -14,6 +14,7 @@ class RunStatus(StrEnum):
     QQ_ACCEPTED = "qq_accepted"
     DELIVERY_UNKNOWN = "delivery_unknown"
     SIMULATED_DELIVERED = "simulated_delivered"
+    LOCAL_COMPLETED = "local_completed"
     SKIPPED = "skipped"
     FAILED = "failed"
 

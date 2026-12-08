@@ -4,7 +4,9 @@ from app.crud import identity, jobs, timeline, monitor, qq
 from app.service.agent_settings import finish_pairing
 from app.domain.conversation import MessageConflict, reply_decision
 from app.enums.chat import RunStatus
-from app.models.chat import ReplyRun
+from app.models.chat import ReplyRun, Room
+from app.models.identity import Workspace
+from app.models.runtime import RuntimeTask
 from app.schemas.chat import InboundMessage, Receipt
 from app.schemas.qq import QQMessage
 from app.utils.clock import now
@@ -30,6 +32,29 @@ class ChatService:
                 return duplicate
             quoted = timeline.by_external(db, room.id, event.reply_to)
             return self._append(db, room, event, quoted, digest, control_request=reserved)
+
+    def submit_task(self, task):
+        # This is a local operator instruction, with its own principal and zero QQ owner privileges.
+        with self.sessions.begin() as db:
+            agent = identity.agent(db)
+            home = db.get_one(Workspace, agent.home_workspace_id)
+            if not home.enabled or not agent.enabled:
+                raise MessageConflict("companion_workspace_inactive")
+            room = db.get_one(Room, home.home_room_id, with_for_update=True)
+            event = InboundMessage(
+                bot_id=room.bot_id, kind="direct", conversation_key=room.conversation_key,
+                message_id="task/" + task.request_id, sender_id="settings-operator",
+                display_name="本机任务", text=task.instruction,
+            )
+            digest = timeline.fingerprint(event)
+            previous = timeline.repeated(db, room, event, digest)
+            if previous:
+                if db.get_one(RuntimeTask, previous.run_id).required_tool != task.required_tool:
+                    raise MessageConflict("task_requirement_conflict")
+                return previous
+            receipt = self._append(db, room, event, None, digest)
+            db.get_one(RuntimeTask, receipt.run_id).required_tool = task.required_tool
+            return receipt
 
     def receive_qq(self, db, event: QQMessage):
         binding = "绑定小鱼 " in event.text
@@ -64,6 +89,8 @@ class ChatService:
 
     def _append(self, db, room, event, quoted, digest, control_request=False, pairing=None, **extra):
         respond, reason = reply_decision(event, quoted.role if quoted else None)
+        if room.channel == "companion":
+            reason = "local_task"
         if control_request:
             respond, reason = False, "owner_binding"
         status = RunStatus.QUEUED if respond else RunStatus.SKIPPED
