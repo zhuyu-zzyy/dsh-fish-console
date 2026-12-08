@@ -50,12 +50,12 @@ def enqueue_delivery(db: Session, run: ReplyRun, text: str):
     transition(db, run, RunStatus.PENDING_DELIVERY)
 
 
-def deliver_simulated(db: Session, run: ReplyRun):
+def deliver_simulated(db: Session, run: ReplyRun, display_name: str):
     out = db.get_one(Outbox, run.id)
     room = db.get_one(Room, run.room_id, with_for_update=True)
     trigger = db.get_one(Message, run.trigger_id)
     msg = append(db, room, external_id=f"fish-reply/{run.id}", role="assistant", sender_id=room.bot_id,
-                 display_name="小肥鱼", text=out.text, mentions=[], reply_to=trigger.external_id,
+                 display_name=display_name, text=out.text, mentions=[], reply_to=trigger.external_id,
                  input_hash=None, sent_at=now())
     out.delivered_message_id = msg.id
     transition(db, run, RunStatus.SIMULATED_DELIVERED)

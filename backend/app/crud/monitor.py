@@ -2,6 +2,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.chat import Message, Outbox, ReplyRun, Room, RunEvent
+from .identity import public_audit
 from app.schemas.chat import MessageView, RoomView, RunView
 
 
@@ -52,7 +53,7 @@ def run(db: Session, run_id: int):
                     "outbound_id": sent.external_id if sent else None, "reference": sent.platform_ref if sent else None,
                     "http_status": out.http_status, "platform_code": out.platform_code, "trace_id": out.trace_id}
     return RunView(id=r.id, conversation_id=r.room_id, trigger_id=r.trigger_id, status=r.status, reason=r.reason,
-                   channel=room.channel, delivery=delivery,
+                   channel=room.channel, delivery=delivery, identity=public_audit(db, r.id),
                    attempts=r.attempts, model=r.model, provider_id=r.provider_id, usage=r.usage,
                    context_trace=r.context_trace, first_text_ms=r.first_text_ms, elapsed_ms=r.elapsed_ms,
                    error=r.error, transitions=[event_view(e) for e in transitions])

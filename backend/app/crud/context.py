@@ -12,13 +12,15 @@ def line(m: Message) -> HistoryLine:
                        m.text, m.reply_to, m.quoted_text)
 
 
-def source_material(db: Session, room: Room, message: Message) -> tuple[Material, ...]:
+def source_material(db: Session, room: Room, message: Message, allow_memory: bool) -> tuple[Material, ...]:
     # Choose the newest revision before applying visibility; hidden or withdrawn versions suppress older text.
     revisions = select(ContextRecord).where(ContextRecord.room_id == room.id).distinct(
         ContextRecord.kind, ContextRecord.key).order_by(ContextRecord.kind, ContextRecord.key, ContextRecord.revision.desc()).subquery()
     row = aliased(ContextRecord, revisions)
     stmt = select(row).where(row.active.is_(True), row.source_seq <= message.seq,
                              or_(row.kind != "tools", row.trigger_id == message.id))
+    if not allow_memory:
+        stmt = stmt.where(row.kind != "memory", row.owner.is_(None))
     if room.kind == RoomKind.DIRECT:
         stmt = stmt.where(or_(row.owner == message.sender_id, (row.owner.is_(None)) & (row.kind != "memory")))
     else:
@@ -27,7 +29,7 @@ def source_material(db: Session, room: Room, message: Message) -> tuple[Material
     return tuple(Material(r.kind, r.key, r.room_id, r.owner, r.revision, r.active, r.text, r.source_seq, r.trigger_id) for r in records)
 
 
-def read_turn(db: Session, run: ReplyRun) -> Turn:
+def read_turn(db: Session, run: ReplyRun, *, allow_memory: bool = False) -> Turn:
     current = db.get_one(Message, run.trigger_id)
     room = db.get_one(Room, run.room_id)
     stmt = select(Message).where(Message.room_id == room.id, Message.seq < current.seq,
@@ -42,4 +44,4 @@ def read_turn(db: Session, run: ReplyRun) -> Turn:
             break
         rows[quoted.external_id] = quoted
         reference, upper = quoted.reply_to, quoted.seq
-    return Turn(RoomKind(room.kind), line(current), tuple(line(m) for m in rows.values()), source_material(db, room, current))
+    return Turn(RoomKind(room.kind), line(current), tuple(line(m) for m in rows.values()), source_material(db, room, current, allow_memory))

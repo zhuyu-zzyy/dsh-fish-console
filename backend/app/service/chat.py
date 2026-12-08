@@ -1,6 +1,7 @@
 from sqlalchemy import select
 
-from app.crud import jobs, timeline, monitor, qq
+from app.crud import identity, jobs, timeline, monitor, qq
+from app.service.agent_settings import finish_pairing
 from app.domain.conversation import MessageConflict, reply_decision
 from app.enums.chat import RunStatus
 from app.models.chat import ReplyRun
@@ -17,16 +18,26 @@ class ChatService:
     def receive(self, event: InboundMessage) -> Receipt:
         if event.message_id.startswith("fish-reply/"):
             raise MessageConflict("reserved_simulator_message_id")
+        reserved = "绑定小鱼 " in event.text
+        if reserved:
+            event = event.model_copy(update={"text": "〔主人绑定请求〕"})
         with self.sessions.begin() as db:
+            identity.agent(db)
             room = timeline.room_for_update(db, event)
             digest = timeline.fingerprint(event)
             duplicate = timeline.repeated(db, room, event, digest)
             if duplicate:
                 return duplicate
             quoted = timeline.by_external(db, room.id, event.reply_to)
-            return self._append(db, room, event, quoted, digest)
+            return self._append(db, room, event, quoted, digest, control_request=reserved)
 
     def receive_qq(self, db, event: QQMessage):
+        binding = "绑定小鱼 " in event.text
+        # Keep the one-time proof out of messages, quoted previews, logs and model inputs.
+        code = event.text.removeprefix("绑定小鱼 ").strip() if event.text.startswith("绑定小鱼 ") else ""
+        if binding or (event.quoted_text and "绑定小鱼 " in event.quoted_text):
+            event = event.model_copy(update={"text": "〔主人绑定请求〕" if binding else event.text, "quoted_text": None})
+        control = identity.agent(db, edit=binding)
         room = timeline.room_for_update(db, event, "qq")
         quoted = qq.referenced(db, room.id, event.quoted_ref)
         previous = timeline.by_external(db, room.id, event.message_id)
@@ -43,15 +54,18 @@ class ChatService:
             previous.quoted_text = previous.quoted_text or event.quoted_text
             previous.mentions = sorted(set(previous.mentions) | set(event.mentions))
             respond, reason = reply_decision(event, quoted.role if quoted else None)
-            if respond and run.status == RunStatus.SKIPPED and run.reason == "group_observed":
+            if not binding and respond and run.status == RunStatus.SKIPPED and run.reason == "group_observed":
                 run.reason, run.available_at = reason, now()
                 jobs.transition(db, run, RunStatus.QUEUED)
             return Receipt(conversation_id=room.id, message_id=previous.id, run_id=run.id, status=run.status, duplicate=True)
-        return self._append(db, room, event, quoted, None, platform_ref=event.platform_ref,
+        return self._append(db, room, event, quoted, None, control_request=binding,
+                            pairing=(control, code) if binding else None, platform_ref=event.platform_ref,
                             quoted_ref=event.quoted_ref, quoted_text=event.quoted_text)
 
-    def _append(self, db, room, event, quoted, digest, **extra):
+    def _append(self, db, room, event, quoted, digest, control_request=False, pairing=None, **extra):
         respond, reason = reply_decision(event, quoted.role if quoted else None)
+        if control_request:
+            respond, reason = False, "owner_binding"
         status = RunStatus.QUEUED if respond else RunStatus.SKIPPED
         msg = timeline.append(db, room, external_id=event.message_id, role="user", sender_id=event.sender_id,
                               display_name=event.display_name, text=event.text, mentions=event.mentions,
@@ -60,6 +74,11 @@ class ChatService:
         run = ReplyRun(room_id=room.id, trigger_id=msg.id, status=status, reason=reason, available_at=now())
         db.add(run)
         db.flush()
+        official = (room.channel == "qq" and room.kind == "direct" and event.c2c_user_openid == event.sender_id
+                    and room.direct_peer == room.conversation_key == event.sender_id)
+        audit = identity.identify(db, room, run, event, official)
+        if pairing:
+            finish_pairing(db, pairing[0], audit, room.bot_id, pairing[1])
         jobs.transition(db, run, status)
         return Receipt(conversation_id=room.id, message_id=msg.id, run_id=run.id, status=status)
 

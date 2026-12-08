@@ -24,13 +24,14 @@ cp -n .env.example .env
 |---|---|
 | `FISH_DATABASE_URL` | SQLAlchemy PostgreSQL 连接串，例如 `postgresql+psycopg://localhost/fish_companion` |
 | `FISH_INGEST_TOKEN` | 模拟渠道的写入令牌 |
-| `FISH_ADMIN_TOKEN` | 监控页面和管理 API 的只读令牌 |
+| `FISH_ADMIN_TOKEN` | 监控页面和监控 API 的只读令牌 |
+| `FISH_SETTINGS_TOKEN` | 角色与身份设置的写入权限，至少 24 个字符，须与其他令牌不同。本机也可从权限为 0600 的 `.runtime/settings-token` 读取 |
 | `LLM_API_BASE` | 网关 API 根地址，当前为 `https://llm-gateway.lingjing-os.cn/v1/` |
 | `LLM_API_KEY` | 该网关签发的密钥 |
 | `QQ_APP_ID` | QQ 开放平台上机器人的 AppID |
 | `QQ_APP_SECRET` | 与该 AppID 配对的 AppSecret。两项均填好后，服务启动时自动连接 QQ。 |
 
-两个本机令牌需分别生成，每个至少 20 个字符。运行两次 `python3 -c 'import secrets; print(secrets.token_urlsafe(32))'` 即可。进程环境优先于 `.env`，其次读取开发实例的 `.runtime/local.env`。这些本机文件均已加入 Git 忽略规则。
+三个令牌分别生成。进程环境优先于 `.env`，其次读取开发实例的 `.runtime/local.env`。这些本机文件均已加入 Git 忽略规则。设置页面从监控页右上角进入，也可直接打开 [角色与身份](http://127.0.0.1:18764/settings)。用独立设置令牌解锁后可以查看和编辑角色、启停固定主会话、绑定主人。首次绑定时，在设置页生成指令，再由主人用本人 QQ 私聊同一机器人发送，十分钟内有效。设置页的令牌仅保存在当前页面内存中。
 
 ```sh
 .venv/bin/alembic upgrade head

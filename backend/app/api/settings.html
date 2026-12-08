@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>小肥鱼 · 角色与身份</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f6f5;--paper:#fff;--text:#20302f;--muted:#506560;--line:#cfdad6;--accent:#176854}
+@media(prefers-color-scheme:dark){:root{--bg:#141c1a;--paper:#202b27;--text:#edf4f0;--muted:#b0bfb8;--line:#485b52;--accent:#94d9bd}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}
+main,header{max-width:900px;margin:auto;padding:20px}header,nav{display:flex;align-items:center;justify-content:space-between;gap:15px}
+a{color:var(--accent)}h1{font-size:1.5rem}h2{font-size:1.15rem;margin:0 0 12px}p{color:var(--muted)}
+section,fieldset{border:1px solid var(--line);border-radius:12px;padding:20px;margin:0 0 16px;background:var(--paper)}
+label{display:block;margin:8px 0}input:not([type=checkbox]),select,textarea{display:block;width:100%;margin-top:4px;padding:8px;border:1px solid var(--line);border-radius:5px;font:inherit;color:inherit;background:var(--bg)}
+textarea{min-height:110px;resize:vertical}button{font:inherit;padding:6px 14px;border:1px solid var(--accent);border-radius:6px;background:var(--paper);color:var(--accent);cursor:pointer}button:disabled{opacity:.5}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}output,pre{white-space:pre-wrap;overflow-wrap:anywhere}#notice{position:sticky;top:0;background:var(--paper);color:var(--accent);display:block}details{margin:10px 0}
+@media(max-width:600px){.row{grid-template-columns:1fr}header{flex-wrap:wrap}}[hidden]{display:none!important}
+</style></head><body><header><h1>角色与身份</h1><nav><a href="/admin?channel=qq">对话监控</a><button id="lock" hidden>锁定设置</button></nav></header>
+<main><output id="notice" role="status"></output>
+<section id="login"><form id="unlock"><h2>解锁本机设置</h2><label>设置令牌<input id="key" type="password" autocomplete="off" required></label><button>进入设置</button></form></section>
+<div id="panel" hidden><p><button id="reloadAll">重新读取全部设置</button></p>
+<section><h2>Agent</h2><p id="agentMeta"></p><form id="agentForm"><div class="row"><label>名称<input id="agentName" required maxlength="40"></label><label>绑定角色<select id="agentRole"></select></label></div><label><input id="agentEnabled" type="checkbox"> 启用 Agent</label><button>保存 Agent</button></form></section>
+<section><h2>角色</h2><label>当前编辑<select id="roleId"></select></label><p id="roleMeta"></p><form id="roleForm">
+<div class="row"><label>角色名称<input id="label" required maxlength="40"></label><label>角色自称<input id="self_name" required maxlength="32"></label></div>
+<label>本人称呼<input id="owner_name" maxlength="32"></label><label>通用人设<textarea id="persona" required maxlength="12000"></textarea></label>
+<label><input id="enabled" type="checkbox"> 启用角色</label>
+<fieldset><legend>已验证的本人私聊</legend><label><input id="private_enabled" type="checkbox"> 启用专属规则</label><label>私聊称呼<input id="private_name" maxlength="32"></label><label>私聊规则<textarea id="private_persona" maxlength="12000"></textarea></label></fieldset>
+<button>保存并生效</button></form><details id="versions"><summary>版本记录</summary><label>查看版本<select id="history"></select></label><pre id="snapshot"></pre></details></section>
+<section><h2>QQ 主人绑定</h2><p id="binding"></p><button id="pair">生成私聊绑定指令</button> <button id="unbind">解除绑定</button> <button id="refreshBinding">刷新绑定状态</button><label id="proof" hidden>用本人 QQ 私聊机器人发送整行指令，10 分钟内有效<input id="pairCommand" readonly autocomplete="off" spellcheck="false"></label></section>
+<section><h2>陪伴工作区</h2><p id="room"></p><form id="homeForm"><label>工作区名称<input id="homeName" required maxlength="120"></label><label><input id="homeEnabled" type="checkbox"> 启用固定主会话</label><button>保存工作区</button></form></section>
+</div></main><script>
+"use strict";
+const el=id=>document.getElementById(id), fields=["label","self_name","owner_name","persona","enabled","private_enabled","private_name","private_persona"];
+let token="",data,active;
+async function api(path="",method="GET",body){
+ const res=await fetch("/v1/settings"+path,{method,cache:"no-store",credentials:"omit",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:body&&JSON.stringify(body)});
+ if(!res.ok){const d=await res.json();throw Error(res.status===401?"设置令牌无效":typeof d.detail==="string"?d.detail:"请检查输入字段")}return res.json()
+}
+function listen(id,event,fn){el(id).addEventListener(event,async e=>{e.preventDefault();el("notice").textContent="";try{await fn()}catch(err){el("notice").textContent=err.message}})}
+function options(id,rows,value){el(id).replaceChildren(...rows.map(([key,label])=>new Option(label,key)));if(value)el(id).value=value}
+function role(){active=data.roles.find(r=>r.id===el("roleId").value);el("roleMeta").textContent=active.id+" · v"+active.revision+(active.source_versions?" · 旧角色修订 "+active.source_versions.legacy_role_revision+" / 私聊修订 "+active.source_versions.legacy_private_revision:"");
+ for(const f of fields){const x=el(f);if(x.type==="checkbox")x.checked=active.content[f];else x.value=active.content[f]}
+ el("versions").open=false;el("snapshot").textContent=""}
+function binding(s){el("binding").textContent=s.owner_bound?"已绑定官方 QQ 私聊身份":s.pairing_until?"等待在机器人私聊中发送绑定指令":"尚未绑定";
+ el("pair").disabled=s.owner_bound;el("unbind").disabled=!s.owner_bound&&!s.pairing_until;if(s.owner_bound||!s.pairing_until){el("pairCommand").value="";el("proof").hidden=true}}
+async function load(){const prior=el("roleId").value;data=await api();const a=data.agent;
+ el("agentMeta").textContent="Agent ID · "+a.id;el("agentName").value=a.name;el("agentEnabled").checked=a.enabled;
+ const opts=data.roles.map(r=>[r.id,r.content.label]);options("agentRole",opts,a.role_id);options("roleId",opts,prior||a.role_id);role();binding(data);
+ el("room").textContent="工作区 "+data.home.id+" · 固定会话 #"+data.home.session_id;el("homeName").value=data.home.name;el("homeEnabled").checked=data.home.enabled}
+async function save(path,body){await api(path,"PUT",body);await load();el("notice").textContent="已保存"}
+listen("unlock","submit",async()=>{token=el("key").value.trim();await load();el("key").value="";el("login").hidden=true;el("panel").hidden=false;el("lock").hidden=false});
+listen("lock","click",()=>location.reload());listen("roleId","change",role);
+listen("reloadAll","click",async()=>{if(confirm("重新读取设置并放弃未保存的编辑？"))await load()});
+listen("agentForm","submit",()=>save("/agent",{revision:data.agent.revision,name:el("agentName").value,enabled:el("agentEnabled").checked,role_id:el("agentRole").value}));
+listen("homeForm","submit",()=>save("/home",{revision:data.agent.revision,name:el("homeName").value,enabled:el("homeEnabled").checked}));
+listen("roleForm","submit",()=>save("/roles/"+encodeURIComponent(active.id),{revision:active.revision,content:Object.fromEntries(fields.map(f=>[f,el(f).type==="checkbox"?el(f).checked:el(f).value]))}));
+async function showVersion(){const r=await api("/roles/"+encodeURIComponent(active.id)+"/versions/"+el("history").value);el("snapshot").textContent=JSON.stringify(r.content,null,2)}
+el("versions").addEventListener("toggle",async()=>{if(!el("versions").open)return;try{const rows=await api("/roles/"+encodeURIComponent(active.id)+"/versions");options("history",rows.map(r=>[r.revision,"v"+r.revision+" · "+new Date(r.created_at).toLocaleString()]));await showVersion()}catch(e){el("notice").textContent=e.message}});
+listen("history","change",showVersion);
+listen("pair","click",async()=>{const r=await api("/owner/pairing","POST",{revision:data.agent.revision});await load();el("pairCommand").value=r.command;el("proof").hidden=false;el("pairCommand").select()});
+listen("refreshBinding","click",async()=>{const current=await api();binding(current);if(current.agent.revision!==data.agent.revision)el("notice").textContent="配置已有变化，重新加载设置可编辑最新版本。"});
+listen("unbind","click",async()=>{if(confirm("解除当前绑定并撤销待用指令？")){await api("/owner/unbind","POST",{revision:data.agent.revision});await load()}});
+</script></body></html>

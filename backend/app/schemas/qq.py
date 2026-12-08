@@ -12,6 +12,7 @@ QQIdentifier = Annotated[str, StringConstraints(min_length=1, max_length=1024, p
 
 class QQMessage(InboundMessage):
     message_id: QQIdentifier
+    c2c_user_openid: QQIdentifier | None = None
     platform_ref: QQIdentifier | None = None
     quoted_ref: QQIdentifier | None = None
     quoted_text: str | None = None
