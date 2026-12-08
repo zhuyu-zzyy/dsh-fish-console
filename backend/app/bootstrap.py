@@ -6,6 +6,7 @@ from threading import Event, Thread
 from fastapi import FastAPI
 from sqlalchemy import text
 
+from app.api.desktop import desktop_routes
 from app.api.delegations import delegation_routes
 from app.api.routes import routes
 from app.api.runtime import runtime_routes
@@ -15,6 +16,8 @@ from app.core.config import Settings
 from app.core.db import connect
 from app.core.version import SCHEMA_REVISION, build_id
 from app.service.chat import ChatService
+from app.service.desktop import Desktop
+from app.stores.pet_window import PetWindow
 from app.service.delegations import Delegations
 from app.skills.tools import ToolRegistry
 from app.stores.dsh_adapter import DshAdapter
@@ -81,6 +84,7 @@ def create_app(settings: Settings | None = None, *, model=None, start_worker=Tru
     app.include_router(routes(chat, settings.ingest_token, settings.admin_token, monitors))
     tasks = RuntimeTasks(sessions, registry, gateway, delegated)
     app.include_router(delegation_routes(delegated,settings.settings_token))
+    app.include_router(desktop_routes(Desktop(sessions,settings.qq_app_id,PetWindow(settings.pet_directory)),settings.settings_token))
     app.include_router(runtime_routes(chat, tasks, settings.admin_token, monitors, settings.settings_token))
     app.include_router(settings_routes(AgentSettings(sessions, settings.qq_app_id), settings.settings_token))
     return app

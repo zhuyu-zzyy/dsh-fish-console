@@ -11,7 +11,7 @@ import time
 import httpx
 from sqlalchemy.engine import make_url
 
-from app.core.config import ROOT, configuration, database_url
+from app.core.config import ROOT, Settings, configuration, database_url
 from app.core.version import build_id
 
 
@@ -70,7 +70,7 @@ def start_backend(client, expected_build):
     with log_path.open("a") as log:
         process = subprocess.Popen(
             [sys.executable, "-m", "uvicorn", "app.bootstrap:create_app", "--factory",
-             "--host", "127.0.0.1", "--port", "18764", "--no-access-log"],
+             "--host", "127.0.0.1", "--port", "18764", "--no-access-log", "--timeout-graceful-shutdown", "5"],
             cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     try:
         deadline = time.monotonic() + 30
@@ -107,6 +107,16 @@ def main():
             start_backend(client, expected_build)
             print("小肥鱼后端已启动。", flush=True)
     subprocess.run(["/usr/bin/open", MONITOR_URL], check=True)
+    if running and running != expected_build:
+        return
+    try:
+        with httpx.Client(base_url=BASE_URL,timeout=30,trust_env=False,
+                          headers={"Authorization":"Bearer "+Settings.load().settings_token}) as client:
+            state=client.get("/v1/settings/desktop").raise_for_status().json()
+            if state["options"]["auto_open"]:
+                client.post("/v1/settings/desktop/window/open").raise_for_status()
+    except (ValueError, OSError, httpx.HTTPError):
+        print("监控已打开；桌宠暂不可用，可在陪伴设置里重试。", flush=True)
 
 
 if __name__ == "__main__":

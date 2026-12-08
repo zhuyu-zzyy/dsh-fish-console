@@ -24,7 +24,7 @@ main{margin:22px auto}.card{background:var(--card);border:1px solid var(--line);
 [hidden]{display:none!important}@media(max-width:700px){.grid{grid-template-columns:1fr}header{padding-top:16px}.card{padding:13px}}
 </style></head>
 <body>
-<header><div><h1>小肥鱼 · 对话监控</h1><small id="runtime"></small></div><nav><a href="/settings">角色与身份设置</a> <button id="logout" hidden>退出监控</button></nav></header>
+<header><div><h1>小肥鱼 · 对话监控</h1><small id="runtime"></small></div><nav><a href="/settings">陪伴设置与桌宠</a> <button id="logout" hidden>退出监控</button></nav></header>
 <main>
 <form id="login" class="card" hidden><label>后台访问令牌<input type="password" autocomplete="off" id="key" required></label><label class="remember"><input type="checkbox" id="remember">保持登录 30 天</label><button>查看会话</button></form>
 <p id="error" role="alert"></p>
@@ -129,7 +129,7 @@ function entry(message, byId) {
   return li;
 }
 
-function showDetail(run) {
+function showDetail(run, task) {
   const fields = [
     ["回复编号", run.id], ["当前状态", states[run.status]], ["触发原因", reasons[run.reason] || run.reason]
   ];
@@ -142,6 +142,11 @@ function showDetail(run) {
     fields.push(["Agent / 工作区", a.agent_id + " / " + a.workspace_id], ["角色版本", a.role_id + " · v" + a.role_version],
       ["受众", a.audience], ["本人匹配", a.owner_match ? "已验证" : "未匹配"],
       ["记忆授权", a.memory_decision], ["模型请求", a.model_result]);
+  }
+  if (task) {
+    fields.push(["Agent 运行",task.state+" · "+task.rounds+" 轮推理 · "+task.tool_count+" 次工具调用"]);
+    for(const s of task.steps)fields.push(["推理第 "+s.round+" 轮",s.state+" · "+s.charged+" Tokens"+(s.error?" · "+s.error:"")]);
+    for(const t of task.tools)fields.push(["工具 · "+t.name+" v"+t.version,"第 "+t.round+" 轮 · "+t.state+" · "+t.attempts+" 次"+(t.error?" · "+t.error:"")]);
   }
   if (run.error) fields.push(["错误", run.error]);
   if (run.delivery) {
@@ -198,9 +203,9 @@ async function refresh() {
       showTimeline([], 0, 0);
     }
     if (runId) {
-      const run = await query("runs/" + runId);
+      const [run,task] = await Promise.all([query("runs/"+runId),query("runtime/tasks/"+runId).catch(e=>{if(e.status===404)return null;throw e})]);
       if (stamp !== revision) return;
-      showDetail(run);
+      showDetail(run, task);
     } else {
       el("detail").hidden = true;
     }

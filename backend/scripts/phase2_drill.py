@@ -135,7 +135,7 @@ with psycopg.connect(dbname='restored') as db:
             return row, task
 
         owner_baseline = None
-        if baseline_revision == "0005_agent_runtime":
+        if baseline_revision in {"0005_agent_runtime","0006_external_delegations"}:
             with server(
                 work, "previous", dict(env, PYTHONPATH=str(old / "scripts")), "rollback_monitor:readonly_app"
             ) as client:

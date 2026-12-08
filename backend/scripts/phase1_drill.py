@@ -21,7 +21,11 @@ from backup_baseline import PG_ARCHIVE, checksum, pg_bin, require, run_evidence
 from restore_drill import check_api, pg_url, prepare, private_profile, server
 
 
+from app.core.desktop_assets import desktop_files
+
+
 def source_files():
+    yield from desktop_files()
     for name in ("alembic.ini", "pyproject.toml", "uv.lock", "README.md"):
         yield ROOT / name
     for name in ("plugin.mjs", "package.json"):

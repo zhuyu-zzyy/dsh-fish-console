@@ -1,8 +1,10 @@
 from hashlib import sha256
 from pathlib import Path
 
+from .desktop_assets import desktop_files
 
-SCHEMA_REVISION = "0006_external_delegations"
+
+SCHEMA_REVISION = "0007_desktop_pet"
 
 
 def build_id() -> str:
@@ -14,8 +16,11 @@ def build_id() -> str:
     files.extend((project / "migrations").rglob("*.py"))
     optional_plugin = project / "integrations/dsh"
     files.extend(p for p in (optional_plugin / "plugin.mjs", optional_plugin / "package.json") if p.is_file())
+    # A backend-only installation can serve QQ even if its optional local window assets are absent.
+    files.extend(path for path in desktop_files() if path.is_file())
+    files.extend(project / "scripts" / name for name in ("start_monitor.py","build_pet.py","desktop_pet.py"))
     digest = sha256()
     for path in sorted(files):
-        digest.update(path.relative_to(project).as_posix().encode() + b"\0")
+        digest.update(path.relative_to(project.parent).as_posix().encode() + b"\0")
         digest.update(sha256(path.read_bytes()).digest())
     return digest.hexdigest()
