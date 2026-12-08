@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer"><title>小肥鱼 · 角色与身份</title>
+<meta name="referrer" content="no-referrer"><title>小肥鱼 · 陪伴设置</title>
 <style>
 :root{color-scheme:light dark;--bg:#f3f6f5;--paper:#fff;--text:#20302f;--muted:#506560;--line:#cfdad6;--accent:#176854}
 @media(prefers-color-scheme:dark){:root{--bg:#141c1a;--paper:#202b27;--text:#edf4f0;--muted:#b0bfb8;--line:#485b52;--accent:#94d9bd}}
@@ -12,10 +12,11 @@ label{display:block;margin:8px 0}input:not([type=checkbox]),select,textarea{disp
 textarea{min-height:110px;resize:vertical}button{font:inherit;padding:6px 14px;border:1px solid var(--accent);border-radius:6px;background:var(--paper);color:var(--accent);cursor:pointer}button:disabled{opacity:.5}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}output,pre{white-space:pre-wrap;overflow-wrap:anywhere}#notice{position:sticky;top:0;background:var(--paper);color:var(--accent);display:block}details{margin:10px 0}
 @media(max-width:600px){.row{grid-template-columns:1fr}header{flex-wrap:wrap}}[hidden]{display:none!important}
-</style></head><body><header><h1>角色与身份</h1><nav><a href="/admin?channel=qq">对话监控</a><button id="lock" hidden>锁定设置</button></nav></header>
+.controls,#tabs,.sectionHead{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sectionHead{justify-content:space-between}.controls{margin-bottom:20px}#tabs{justify-content:flex-start;margin:0 0 16px}#tabs [aria-pressed=true],form>button{color:var(--paper);background:var(--accent)}legend{font-weight:600;padding:0 .5em}button:hover{filter:brightness(.94)}button:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+</style></head><body><header><h1>小肥鱼 · 陪伴设置</h1><nav><a href="/admin?channel=qq">对话监控</a><button id="lock" hidden>锁定设置</button></nav></header>
 <main><output id="notice" role="status"></output>
 <section id="login"><form id="unlock"><h2>解锁本机设置</h2><label>设置令牌<input id="key" type="password" autocomplete="off" required></label><button>进入设置</button></form></section>
-<div id="panel" hidden><p><button id="reloadAll">重新读取全部设置</button></p>
+<div id="panel" hidden><nav id="tabs" aria-label="设置分类"><button>角色与身份</button><button>陪伴工作区</button><button>DSH 工具</button><button>桌宠</button></nav>
 <section><h2>Agent</h2><p id="agentMeta"></p><form id="agentForm"><div class="row"><label>名称<input id="agentName" required maxlength="40"></label><label>绑定角色<select id="agentRole"></select></label></div><label><input id="agentEnabled" type="checkbox"> 启用 Agent</label><button>保存 Agent</button></form></section>
 <section><h2>角色</h2><label>当前编辑<select id="roleId"></select></label><p id="roleMeta"></p><form id="roleForm">
 <div class="row"><label>角色名称<input id="label" required maxlength="40"></label><label>角色自称<input id="self_name" required maxlength="32"></label></div>
@@ -29,7 +30,16 @@ textarea{min-height:110px;resize:vertical}button{font:inherit;padding:6px 14px;b
 <p id="dshState"></p><p id="dshScope"></p>
 <button id="dshToggle" type="button">启用工具</button> <button id="dshCheck" type="button">检查连接</button>
 <h3>最近委托</h3><div id="dshTasks" aria-live="polite"></div></section>
-</div></main><script>
+<section id="petPane" hidden><div class="sectionHead"><div><h2>Live2D 桌宠</h2><p id="petState" aria-live="polite"></p></div><button type="button" id="petRefresh">刷新窗口状态</button></div>
+<div class="controls" id="petActions"><button data-action="open">打开桌宠</button><button data-action="hide">收回</button><button data-action="recall">找回到主屏</button><button data-action="close">关闭窗口</button><button data-action="stopSpeech">打断朗读</button></div>
+<form id="petForm"><fieldset><legend>外观与动作</legend><div class="row"><label>待机场景<select id="petScene"><option value="auto">自动轮换</option><option value="main">聊天立姿</option><option value="swing">荡秋千</option><option value="eat_rice">吃白米饭</option><option value="sleep">躺床睡觉</option></select></label><label>场景表情<select id="petExpression"></select></label>
+<label>窗口大小（%）<input type="number" id="petScale" min="20" max="100" required></label><label>荡秋千（秒）<input type="number" id="petSwing" min="5" max="3600" required></label><label>吃白米饭（秒）<input type="number" id="petEat" min="5" max="3600" required></label></div>
+<label><input type="checkbox" id="petAuto"> 启动小肥鱼时自动打开</label><label><input type="checkbox" id="petReduced"> 减弱动态效果</label></fieldset>
+<fieldset><legend>会话与声音</legend><label>允许显示完整字幕的会话<select id="petSource"><option value="home">固定陪伴主会话</option><option value="owner_qq">已验证的本人 QQ 私聊</option></select></label>
+<label><input type="checkbox" id="petVoice"> 使用本机语音朗读所选会话的新回复</label><label><input type="checkbox" id="petOther"> 显示其他会话的活动状态</label>
+<p>其他会话只显示思考和工具状态。窗口打开或重新连接后，从下一次新回复开始。</p></fieldset><button>保存桌宠设置</button></form>
+<details><summary>一次性导入旧桌宠偏好</summary><p>选择旧版 desktop-pet.json，导入自动打开和两项轮换时长。如需同时迁入原窗口位置和缩放，可使用项目提供的 import_desktop.py 指定旧窗口偏好文件。</p><input type="file" id="oldPet" accept=".json,application/json"><button id="importPet" type="button">导入所选文件</button></details></section>
+<details><summary>服务与迁移状态</summary><p id="serviceBuild"></p><p>旧版桌宠输入和录音、长期记忆、主动陪伴、屏幕感知、B 站及游戏尚未迁移。</p><button id="reloadAll">重新读取全部设置</button></details></div></main><script>
 "use strict";
 const el=id=>document.getElementById(id), fields=["label","self_name","owner_name","persona","enabled","private_enabled","private_name","private_persona"];
 let token="",data,active;
@@ -48,7 +58,42 @@ async function load(){const prior=el("roleId").value;data=await api();const a=da
  el("agentMeta").textContent="Agent ID · "+a.id;el("agentName").value=a.name;el("agentEnabled").checked=a.enabled;
  const opts=data.roles.map(r=>[r.id,r.content.label]);options("agentRole",opts,a.role_id);options("roleId",opts,prior||a.role_id);role();binding(data);
  el("room").textContent="工作区 "+data.home.id+" · 固定会话 #"+data.home.session_id;el("homeName").value=data.home.name;el("homeEnabled").checked=data.home.enabled;
- await loadDsh(false)}
+ await Promise.all([loadDsh(false),loadPet()]);
+ const h=await fetch("/health",{cache:"no-store"}).then(r=>r.json());el("serviceBuild").textContent="服务构建 "+h.build.slice(0,12)+" · 数据库 "+h.schema_revision}
+let pet;
+const tabs=[["agentForm","roleForm","binding"],["homeForm"],["dshHeading"],["petPane"]];
+function tab(index){
+ tabs.forEach((ids,i)=>ids.forEach(id=>el(id).closest("section").hidden=i!==index));
+ for(const [i,b] of [...el("tabs").children].entries())b.setAttribute("aria-pressed",String(i===index));
+}
+for(const [index,b] of [...el("tabs").children].entries())b.onclick=()=>tab(index);
+tab(0);
+const petFields={scale:"petScale",scene:"petScene",expression:"petExpression",auto_open:"petAuto",voice:"petVoice",reduced:"petReduced",other_status:"petOther",source:"petSource",swing:"petSwing",eat_rice:"petEat"};
+options("petExpression",Object.entries({auto:"场景默认",random:"随机",neutral:"自然",happy:"开心",innocent:"呆萌",content:"满足",drowsy:"困倦",closed:"闭眼"}));
+function windowState(w){
+ el("petState").textContent=w.opened?(w.visible?"窗口已打开":"已收回")+(w.connected?" · 已连接":" · 等待连接"):"窗口已关闭";
+ for(const b of el("petActions").children)b.disabled=(!w.opened && !["open","recall"].includes(b.dataset.action));
+}
+async function loadPet(){pet=await api("/desktop");windowState(pet.window);
+ for(const [k,id] of Object.entries(petFields)){const x=el(id);if(x.type==="checkbox")x.checked=pet.options[k];else x.value=pet.options[k]}
+ el("petSource").options[1].disabled=!pet.owner_room;el("importPet").disabled=pet.imported;
+}
+listen("petForm","submit",async()=>{
+ const opt=Object.fromEntries(Object.entries(petFields).map(([k,id])=>{const x=el(id);return [k,x.type==="checkbox"?x.checked:x.type==="number"?x.valueAsNumber:x.value]}));
+ await api("/desktop","PUT",{revision:pet.revision,options:opt});await loadPet();el("notice").textContent="桌宠设置已保存";
+});
+listen("petRefresh","click",async()=>windowState((await api("/desktop")).window));
+for(const b of el("petActions").children)b.onclick=async()=>{try{
+ if(b.dataset.action==="close"&&!confirm("关闭桌宠窗口？"))return;
+ windowState(await api("/desktop/window/"+b.dataset.action,"POST"));el("notice").textContent="";
+}catch(e){el("notice").textContent=e.message}};
+listen("importPet","click",async()=>{
+ const file=el("oldPet").files[0];if(!file||file.size>65536)throw Error("请选择旧版桌宠偏好文件（64 KB 以内）");
+ const p=JSON.parse(await file.text());if(typeof p.desktopByDefault!=="boolean"||!p.rotation)throw Error("文件缺少桌宠偏好");
+ if(!confirm("应用所选文件的自动打开和轮换时长？"))return;
+ await api("/desktop/import","POST",{revision:pet.revision,auto_open:p.desktopByDefault,swing:p.rotation.swing,eat_rice:p.rotation.eat_rice});
+ await loadPet();el("oldPet").value="";el("notice").textContent="旧偏好已导入";
+});
 let dsh;
 const dshLabels={ready:"已连接",unchecked:"待检查",disabled:"已关闭",executor_unavailable:"执行服务未连接",pairing_denied:"DSH 已拒绝授权",untrusted_endpoint:"连接配置需要核查",unsupported_capability:"执行端版本不匹配",connection_lost:"连接中断",completed:"已完成",failed:"失败",killed:"已取消",unknown:"结果待核实",submitting:"提交中",running:"执行中",stopping:"取消中"};
 async function loadDsh(check){

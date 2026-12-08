@@ -24,6 +24,31 @@ static NSString *const scaleKey = @"DSHFishPetScale";
 static NSString *const anchorKey = @"DSHFishPetAnchor";
 static NSString *const rightAnchorKey = @"DSHFishPetRightAnchor";
 
+#ifdef FISH_STANDALONE
+// Only the independent host supplies this private file. No legacy preference domains are consulted.
+@interface PetGeometry : NSObject
+@property(copy) NSString *path;
+@property(strong) NSMutableDictionary *values;
+@end
+@implementation PetGeometry
+- (id)init {
+  if ((self = [super init])) {
+    _path = NSProcessInfo.processInfo.environment[@"FISH_PET_GEOMETRY"];
+    _values = [NSMutableDictionary dictionaryWithContentsOfFile:_path] ?: [NSMutableDictionary dictionary];
+  }
+  return self;
+}
+- (NSString *)stringForKey:(NSString *)key { return self.values[key]; }
+- (NSInteger)integerForKey:(NSString *)key { return [self.values[key] integerValue]; }
+- (void)setObject:(id)value forKey:(NSString *)key { self.values[key] = value; [self.values writeToFile:self.path atomically:YES]; }
+- (void)setInteger:(NSInteger)value forKey:(NSString *)key { [self setObject:@(value) forKey:key]; }
+- (void)removeObjectForKey:(NSString *)key { [self.values removeObjectForKey:key]; [self.values writeToFile:self.path atomically:YES]; }
+@end
+static PetGeometry *petDefaults(void) { static PetGeometry *store; if (!store) store = [PetGeometry new]; return store; }
+#else
+static NSUserDefaults *petDefaults(void) { return NSUserDefaults.standardUserDefaults; }
+#endif
+
 static NSSize peekSize(NSInteger scale) {
   CGFloat width = MAX(24, round(64 * scale / 100.));
   return NSMakeSize(width, round(width * 1152 / 804));
@@ -109,7 +134,7 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
   NSRect bounds = screen.visibleFrame;
   CGFloat gap = NSMaxX(bounds) - NSMaxX(next);
   BOOL dock = gap <= (self.rightDocked ? 24 : 8);
-  NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+  id defaults = petDefaults();
   if (dock) {
     NSSize size = peekSize(self.scale);
     CGFloat y = self.rightDocked ? NSMinY(next) : NSMidY(next) - size.height / 2;
@@ -241,6 +266,10 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
   WKWebViewConfiguration *config = [WKWebViewConfiguration new];
   config.websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];
   config.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;
+#ifdef FISH_STANDALONE
+  [config.userContentController addUserScript:[[WKUserScript alloc] initWithSource:@"window.fishIndependent = true"
+      injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
+#endif
   [config setURLSchemeHandler:self forURLScheme:@"fishpet"];
   [config.userContentController addScriptMessageHandler:self name:@"fishPet"];
   NSRect desktop = NSScreen.mainScreen.visibleFrame;
@@ -260,7 +289,7 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
   self.panel.hidesOnDeactivate = NO;
   self.panel.collectionBehavior =
       NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
-  NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+  id defaults = petDefaults();
   NSInteger savedScale = [defaults integerForKey:scaleKey];
   self.scale = savedScale >= 20 && savedScale <= 100 ? savedScale : 100;
   NSString *savedAnchor = [defaults stringForKey:anchorKey];
@@ -272,7 +301,9 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
     self.petAnchor = NSPointFromString(savedAnchor);
   } else {
     // Migrate the old window position without saving transient, expanded controls as the pet's size.
+#ifndef FISH_STANDALONE
     [self.panel setFrameUsingName:@"DSHFishPetPosition"];
+#endif
     self.petAnchor = NSMakePoint(NSMidX(self.panel.frame), NSMinY(self.panel.frame));
   }
   [self layoutPet];
@@ -306,11 +337,39 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
       NSDictionary *msg = [NSJSONSerialization JSONObjectWithData:line options:0 error:nil];
       if ([msg isKindOfClass:NSDictionary.class])
         dispatch_async(dispatch_get_main_queue(), ^{
+#ifdef FISH_STANDALONE
+          NSString *op = msg[@"kind"];
+          if ([op isEqual:@"hide"]) { [self.panel orderOut:nil]; return; }
+          if ([op isEqual:@"recall"]) {
+            NSRect bounds = NSScreen.mainScreen.visibleFrame;
+            [self finishDrag:NSMakeRect(NSMidX(bounds)-petWidth/2, NSMidY(bounds)-petHeight/2, petWidth, petHeight)];
+            [self.panel orderFrontRegardless]; return;
+          }
+          if ([op isEqual:@"geometry"]) {
+            NSRect f = self.panel.frame;
+            emit(@{@"kind":@"geometry", @"window":@(self.panel.windowNumber), @"visible":@(self.panel.visible),
+              @"screens":@(NSScreen.screens.count), @"x":@(NSMinX(f)), @"y":@(NSMinY(f)),
+              @"w":@(NSWidth(f)), @"h":@(NSHeight(f)), @"docked":@(self.rightDocked)});
+            return;
+          }
+#endif
           if ([msg[@"kind"] isEqual:@"front"]) {
             [self.panel orderFrontRegardless];
             return;
           }
           if ([msg[@"kind"] isEqual:@"bind"]) {
+#ifdef FISH_STANDALONE
+            NSDictionary *pos = msg[@"initialPosition"];
+            if ([pos isKindOfClass:NSDictionary.class] && ![petDefaults() integerForKey:@"ImportedPosition"]) {
+              self.petAnchor = NSMakePoint([pos[@"x"] doubleValue], [pos[@"y"] doubleValue]);
+              self.rightDocked = [pos[@"docked"] boolValue];
+              [petDefaults() removeObjectForKey:rightAnchorKey];
+              [petDefaults() setObject:NSStringFromPoint(self.petAnchor) forKey:self.rightDocked ? rightAnchorKey : anchorKey];
+              [petDefaults() setInteger:1 forKey:@"ImportedPosition"];
+              [self layoutPet];
+              [self toPage:@{@"kind":@"rightDock", @"docked":@(self.rightDocked)}];
+            }
+#endif
             [self cancelRecording];
             self.generation = msg[@"generation"];
           }
@@ -324,6 +383,9 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
   NSString *name = [url.path hasPrefix:@"/"] ? [url.path substringFromIndex:1] : @"";
   NSSet *scripts = [NSSet setWithArray:@[
     @"desktop/pet.html", @"desktop/pet.css", @"desktop/pet.js", @"desktop/right-peek.png", @"controller.js", @"actions.js", @"voice.js",
+#ifdef FISH_STANDALONE
+    @"desktop/independent.js",
+#endif
     @"speech-text.js", @"cues.js", @"renderer.js", @"core.js", @"scenes.js", @"idle-rotation.js", @"purism.wasm"
   ]];
   NSDictionary *mime = @{
@@ -391,7 +453,7 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
     self.sleepingScene = [m[@"scene"] isEqual:@"sleep"];
     if (self.scale != scale.integerValue) {
       self.scale = scale.integerValue;
-      [NSUserDefaults.standardUserDefaults setInteger:self.scale forKey:scaleKey];
+      [petDefaults() setInteger:self.scale forKey:scaleKey];
     }
     NSNumber *height = m[@"height"];
     CGFloat measured = [height isKindOfClass:NSNumber.class] ? ceil(height.doubleValue) : petHeight;
@@ -399,6 +461,9 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
     [self layoutPet];
     return;
   }
+#ifdef FISH_STANDALONE
+  if ([kind isEqual:@"record"] || [kind isEqual:@"stopRecord"] || [kind isEqual:@"send"]) return;
+#endif
   if ([kind isEqual:@"record"]) {
     [self startRecording:m];
     return;
@@ -421,7 +486,11 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
     return;
   }
   if ([kind isEqual:@"close"]) {
+#ifdef FISH_STANDALONE
+    emit(@{@"kind":@"hide"});
+#else
     [NSApp terminate:nil];
+#endif
     return;
   }
   if ([kind isEqual:@"drag"]) {
