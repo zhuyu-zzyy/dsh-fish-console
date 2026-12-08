@@ -78,6 +78,7 @@ class RunView(BaseModel):
     provider_id: str | None
     usage: dict | None
     context_trace: dict | None
+    identity: dict | None = None
     first_text_ms: int | None
     elapsed_ms: int | None
     error: str | None

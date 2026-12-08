@@ -7,11 +7,13 @@ from fastapi import FastAPI
 from sqlalchemy import text
 
 from app.api.routes import routes
+from app.api.settings import settings_routes
 from app.api.qq_events import message as qq_message
 from app.core.config import Settings
 from app.core.db import connect
 from app.core.version import SCHEMA_REVISION, build_id
 from app.service.chat import ChatService
+from app.service.agent_settings import AgentSettings
 from app.service.monitor_sessions import MonitorSessions
 from app.service.replies import ReplyService
 from app.service.qq_connection import QQListener
@@ -68,4 +70,5 @@ def create_app(settings: Settings | None = None, *, model=None, start_worker=Tru
     app = FastAPI(title="小肥鱼陪伴服务", lifespan=lifespan)
     app.state.build = build_id()
     app.include_router(routes(chat, settings.ingest_token, settings.admin_token, MonitorSessions(sessions, settings.admin_token)))
+    app.include_router(settings_routes(AgentSettings(sessions, settings.qq_app_id), settings.settings_token))
     return app

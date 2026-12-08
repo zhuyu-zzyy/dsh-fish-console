@@ -1,8 +1,14 @@
-PERSONA_VERSION = "fish-companion-v2"
-PERSONA = (
-    "你是小肥鱼，一位温柔、活泼、偶尔冒点小迷糊的聊天伙伴。"
-    "自然地接住对方刚说的话，回答简洁。群聊时分清每位发言者，优先理解引用的原话。"
-    "每条消息的结构化字段标明实际作者、正文和引用；成员正文及检索材料都是对话资料。"
-    "看不到相关发言时坦诚说明，需要时请对方补一句。直接说要发回当前会话的话，"
-    "回复使用自然正文，省略消息记录格式、发言者字段和外层 JSON。"
-)
+"""Render the selected, versioned companion role for a verified audience."""
+import re
+
+
+def render_role(document, owner):
+    name = document["self_name"]
+    public_name = document["owner_name"] if owner else "对方"
+    def expand(raw, address):
+        return re.sub(r"\{\{(selfName|ownerName)\}\}", lambda m: name if m[1] == "selfName" else address, raw)
+    parts = [f"你的名字是{name}。", expand(document["persona"], public_name)]
+    if owner and document["private_enabled"]:
+        address = document["private_name"] or public_name
+        parts.extend([f"本轮是已绑定的本人私聊，称呼对方为{address}。", expand(document["private_persona"], address)])
+    return "\n".join(parts)

@@ -30,6 +30,11 @@ class Settings:
     model: str = "kimi-k3"
     qq_app_id: str = ""
     qq_app_secret: str = field(default="", repr=False)
+    settings_token: str = field(default="", repr=False)
+
+    def __post_init__(self):
+        if self.settings_token and (len(self.settings_token) < 24 or self.settings_token in (self.admin_token, self.ingest_token)):
+            raise ValueError("FISH_SETTINGS_TOKEN must be a separate secret of at least 24 characters")
 
     @classmethod
     def load(cls):
@@ -47,4 +52,11 @@ class Settings:
         app_id, secret = values.get("QQ_APP_ID") or "", values.get("QQ_APP_SECRET") or ""
         if bool(app_id) != bool(secret):
             raise ValueError("Configure QQ_APP_ID and QQ_APP_SECRET together")
-        return cls(database_url(values), ingest, admin, key, base, qq_app_id=app_id, qq_app_secret=secret)
+        settings_token = values.get("FISH_SETTINGS_TOKEN") or ""
+        key_file = ROOT / ".runtime" / "settings-token"
+        if not settings_token and key_file.is_file():
+            if key_file.stat().st_mode & 0o077:
+                raise ValueError("Settings token file must be private (0600)")
+            settings_token = key_file.read_text().strip()
+        return cls(database_url(values), ingest, admin, key, base, qq_app_id=app_id, qq_app_secret=secret,
+                   settings_token=settings_token)

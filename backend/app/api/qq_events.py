@@ -54,7 +54,7 @@ def message(event: str, d: dict, app_id: str, self_id: str | None) -> QQMessage 
         timestamp = datetime.fromtimestamp(timestamp, UTC)
     return QQMessage(bot_id=app_id, kind=RoomKind.GROUP if group else RoomKind.DIRECT,
                      conversation_key=d["group_openid"] if group else sender,
-                     message_id=d["id"], sender_id=sender,
+                     message_id=d["id"], sender_id=sender, c2c_user_openid=None if group else author.get("user_openid"),
                      display_name=author.get("member_nickname") or author.get("username") or sender,
                      text=content, mentions=mentions, sent_at=timestamp,
                      platform_ref=ext.get("msg_idx"), quoted_ref=quoted, quoted_text=excerpt)

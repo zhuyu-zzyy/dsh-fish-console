@@ -82,11 +82,11 @@ def pg_url(work, dbname):
 
 
 @contextmanager
-def server(work, folder, env):
+def server(work, folder, env, entrypoint="app.bootstrap:create_app"):
     backend = work / folder / "backend"
     sock = work / (folder + ".sock")
     with (work / (folder + ".log")).open("wb") as log:
-        proc = subprocess.Popen([backend / ".venv/bin/python", "-m", "uvicorn", "app.bootstrap:create_app",
+        proc = subprocess.Popen([backend / ".venv/bin/python", "-m", "uvicorn", entrypoint,
                                  "--factory", "--uds", sock, "--no-access-log"], cwd=backend, env=env,
                                 stdin=subprocess.DEVNULL, stdout=log, stderr=log)
         try:

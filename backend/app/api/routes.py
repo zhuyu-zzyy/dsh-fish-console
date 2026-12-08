@@ -19,6 +19,8 @@ ADMIN_PATH = "/v1/admin"
 
 def bearer(expected: str, browser_sessions: MonitorSessions | None = None):
     def check(request: Request, authorization: str = Header(default="")):
+        if not expected:
+            raise HTTPException(403, "access_not_configured")
         if not authorization and browser_sessions and browser_sessions.active(request.cookies.get(COOKIE_NAME)):
             return
         scheme, _, token = authorization.partition(" ")

@@ -2,7 +2,7 @@ from alembic import context
 from sqlalchemy import create_engine
 
 from app.core.config import configuration, database_url
-from app.models.chat import Base
+from app.models.identity import Base
 
 
 def run(conn):

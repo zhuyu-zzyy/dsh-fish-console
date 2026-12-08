@@ -2,7 +2,7 @@ from hashlib import sha256
 from pathlib import Path
 
 
-SCHEMA_REVISION = "0003_monitor_sessions"
+SCHEMA_REVISION = "0004_agent_identity"
 
 
 def build_id() -> str:

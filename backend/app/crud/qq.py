@@ -28,11 +28,11 @@ def claim_delivery(db, run, room) -> Delivery:
                     trigger.external_id, trigger.platform_ref, out.text)
 
 
-def accepted(db, run, target: Delivery, receipt: PlatformReceipt):
+def accepted(db, run, target: Delivery, receipt: PlatformReceipt, display_name: str):
     room = db.get_one(Room, run.room_id, with_for_update=True)
     out = db.get_one(Outbox, run.id)
     msg = timeline.append(db, room, external_id=receipt.id, role="assistant", sender_id=room.bot_id,
-                          display_name="小肥鱼", text=out.text, mentions=[], reply_to=target.trigger,
+                          display_name=display_name, text=out.text, mentions=[], reply_to=target.trigger,
                           platform_ref=receipt.reference, input_hash=None, sent_at=now())
     out.delivered_message_id = msg.id
     out.http_status, out.trace_id, out.platform_code = receipt.http_status, receipt.trace_id, None
