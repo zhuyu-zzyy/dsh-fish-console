@@ -4,6 +4,8 @@
 
 ## 启动
 
+数据库备份、隔离冷启动和回滚见[基线与恢复](../docs/phase0-recovery.md)。旧宿主的整改位置见[DSH 依赖盘点](../docs/dsh-dependencies.md)。
+
 **这台 Mac 的日常用法**：在 Finder 的项目根目录双击 [启动小肥鱼.command](../启动小肥鱼.command)。它会按需启动项目自带的 PostgreSQL，启动后端时自动执行数据库迁移，等服务就绪后在默认浏览器打开 QQ 监控。后端已运行时再次双击会直接复用。关闭启动器窗口后，后端继续运行，启动日志在 `.runtime/backend.log`。
 
 需要 Python 3.11+ 和 PostgreSQL。以下命令从本目录运行。数据库使用普通应用账号，建表前需要为该账号授予目标数据库 schema 的建表权限。

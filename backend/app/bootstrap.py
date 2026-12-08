@@ -10,6 +10,7 @@ from app.api.routes import routes
 from app.api.qq_events import message as qq_message
 from app.core.config import Settings
 from app.core.db import connect
+from app.core.version import SCHEMA_REVISION, build_id
 from app.service.chat import ChatService
 from app.service.monitor_sessions import MonitorSessions
 from app.service.replies import ReplyService
@@ -46,8 +47,10 @@ def create_app(settings: Settings | None = None, *, model=None, start_worker=Tru
             threads.append(Thread(target=listener.run, args=(stop,), name="fish-qq", daemon=True))
         try:
             with engine.connect() as conn:
-                if conn.scalar(text("SELECT version_num FROM alembic_version")) != "0003_monitor_sessions":
+                revision = conn.scalar(text("SELECT version_num FROM alembic_version"))
+                if revision != SCHEMA_REVISION:
                     raise RuntimeError("Run alembic upgrade head before starting the service")
+                app.state.schema_revision = revision
             if start_worker:
                 for thread in threads:
                     thread.start()
@@ -63,5 +66,6 @@ def create_app(settings: Settings | None = None, *, model=None, start_worker=Tru
             engine.dispose()
 
     app = FastAPI(title="小肥鱼陪伴服务", lifespan=lifespan)
+    app.state.build = build_id()
     app.include_router(routes(chat, settings.ingest_token, settings.admin_token, MonitorSessions(sessions, settings.admin_token)))
     return app

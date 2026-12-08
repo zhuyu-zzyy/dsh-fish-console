@@ -32,8 +32,8 @@ def routes(chat, ingest_token: str, admin_token: str, browser_sessions: MonitorS
     admin = APIRouter(prefix=ADMIN_PATH, dependencies=[Depends(bearer(admin_token, browser_sessions))])
 
     @router.get("/health")
-    def health():
-        return {"status": "ok"}
+    def health(request: Request):
+        return {"status": "ok", "build": request.app.state.build, "schema_revision": request.app.state.schema_revision}
 
     @router.get("/admin", include_in_schema=False)
     def dashboard():
