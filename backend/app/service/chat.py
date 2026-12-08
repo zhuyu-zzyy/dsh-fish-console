@@ -124,17 +124,17 @@ class ChatService:
         with self.sessions() as db:
             return qq.connection_view(db, self.qq_app_id)
 
-    def rooms(self, after, limit, channel=None):
+    def rooms(self, after, limit, channel=None, *, private_content=True):
         with self.sessions() as db:
-            return monitor.rooms(db, after, limit, channel)
+            return monitor.rooms(db, after, limit, channel, private_content=private_content)
 
-    def messages(self, room_id, after, limit):
+    def messages(self, room_id, after, limit, *, private_content=True):
         with self.sessions() as db:
-            return monitor.messages(db, room_id, after, limit)
+            return monitor.messages(db, room_id, after, limit, private_content=private_content)
 
-    def run(self, run_id):
+    def run(self, run_id, *, private_content=True):
         with self.sessions() as db:
-            return monitor.run(db, run_id)
+            return monitor.run(db, run_id, private_content=private_content)
 
     def events(self, after):
         with self.sessions() as db:

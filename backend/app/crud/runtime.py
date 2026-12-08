@@ -80,8 +80,9 @@ def profile(db, key, *, lock=False):
 
 def save_capabilities(db, key, result):
     row = profile(db, key, lock=True)
-    row.features = dict(result["features"])
-    row.evidence = {"checked_at": result["checked_at"], "results": result["evidence"]}
+    # Text and image probes record independent evidence under the same gateway/configuration key.
+    row.features = {**row.features, **result["features"]}
+    row.evidence = {**row.evidence, "checked_at": result["checked_at"], "results": result["evidence"]}
 
 
 def view(db, run_id):

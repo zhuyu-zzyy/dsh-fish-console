@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 from app.models.chat import Message, Room
 from app.models.companionship import CompanionPolicy, CompanionTask
-from app.models.identity import Agent, Principal, Role, RoleVersion, Workspace
+from app.models.identity import Agent, AgentSession, Principal, Role, RoleVersion, RunIdentity, Workspace
 from app.schemas.companionship import CompanionOptions
 from app.utils.clock import now
 
@@ -25,11 +25,18 @@ def allowed(db, job, policy_row, instant=None):
     role = db.get_one(Role, agent.role_id)
     role_enabled = db.get_one(RoleVersion, (role.id, role.revision)).document["enabled"]
     home = db.get_one(Workspace, agent.home_workspace_id)
+    linked = db.get(AgentSession, job.room_id)
+    workspace = db.get(Workspace, linked.workspace_id) if linked else None
     if (
         not owner
         or not agent.enabled
         or not role_enabled
         or not home.enabled
+        or not linked
+        or linked.agent_id != agent.id
+        or not workspace
+        or not workspace.enabled
+        or workspace.channel != room.channel
         or job.owner != agent.owner_id
         or job.role != agent.role_id
         or job.generation != agent.owner_generation
@@ -42,6 +49,10 @@ def allowed(db, job, policy_row, instant=None):
         or owner.scope != "c2c"
     ):
         return "authorization_changed"
+    if job.run_id is not None:
+        audit = db.get(RunIdentity, job.run_id)
+        if not audit or (audit.role_id, audit.role_version) != (role.id, role.revision):
+            return "role_changed"
     if job.kind != "trial" and (
         not p.enabled
         or job.target != p.target

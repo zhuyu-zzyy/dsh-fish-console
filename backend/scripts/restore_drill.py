@@ -30,6 +30,9 @@ def private_profile(work):
     python = json.dumps(str(Path(sys.base_prefix).resolve()))
     return f'''(version 1)
 (allow default)
+(deny process-info*)
+(allow process-info* (target self))
+(deny process-exec (subpath "/Applications/DeepSeek Harness.app"))
 (deny network*)
 (allow network* (subpath {path}))
 (allow network-inbound (local unix-socket))
@@ -124,6 +127,8 @@ def check_api(client, expected, env):
 
     require(client.get("/admin").status_code == 200, "Monitor page is unavailable")
     require(get("channels/qq") == {"configured": False, "state": "disabled"}, "QQ is enabled in drill")
+    if expected is None:
+        return client.get("/health").raise_for_status().json()
     run = get("runs/14")
     d = run["delivery"]
     require((run["model"], run["context_trace"]["persona_version"], run["status"]) ==

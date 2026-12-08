@@ -94,7 +94,7 @@ def run_evidence(db):
             "http_status": out["http_status"], "send_attempts": out["attempts"]}
 
 
-def postgres_state(db):
+def postgres_state(db, *, verify_run14=True):
     db.execute("SET LOCAL TIME ZONE 'UTC'")
     tables = {}
     names = db.execute("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename").fetchall()
@@ -111,7 +111,7 @@ def postgres_state(db):
         tables[name] = {"rows": count, "sha256": digest.hexdigest()}
     revisions = db.execute("SELECT version_num FROM alembic_version").fetchall()
     require(revisions == [(SCHEMA_REVISION,)], "Unsupported database revision for this baseline")
-    return {"revision": revisions[0][0], "tables": tables, "run14": run_evidence(db)}
+    return {"revision": revisions[0][0], "tables": tables, "run14": run_evidence(db) if verify_run14 else None}
 
 
 def pg_bin(major):
@@ -126,13 +126,13 @@ def pg_bin(major):
     raise RuntimeError(f"PostgreSQL {major} tools are required")
 
 
-def backup_postgres(directory):
+def backup_postgres(directory, *, verify_run14=True):
     engine = create_engine(database_url(configuration()))
     _, params = engine.dialect.create_connect_args(engine.url)
     with psycopg.connect(**params) as db:
         db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         snapshot = db.execute("SELECT pg_export_snapshot()").fetchone()[0]
-        state = postgres_state(db)
+        state = postgres_state(db, verify_run14=verify_run14)
         version = db.info.server_version
         connection = db.info.get_parameters()
         password = connection.pop("password", None) or params.get("password")

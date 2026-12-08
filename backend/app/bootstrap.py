@@ -16,7 +16,7 @@ from app.api.settings import settings_routes
 from app.api.qq_events import message as qq_message
 from app.core.config import Settings
 from app.core.db import connect
-from app.core.version import SCHEMA_REVISION, build_id
+from app.core.version import SCHEMA_REVISION, build_id, release_version
 from app.service.chat import ChatService
 from app.service.companion_scheduler import CompanionScheduler
 from app.service.perception import Perception
@@ -93,10 +93,10 @@ def create_app(settings: Settings | None = None, *, model=None, start_worker=Tru
             gateway.close()
             engine.dispose()
 
-    app = FastAPI(title="小肥鱼陪伴服务", lifespan=lifespan)
+    app = FastAPI(title="小肥鱼陪伴服务", version=release_version(), lifespan=lifespan)
     app.state.build = build_id()
     monitors = MonitorSessions(sessions, settings.admin_token)
-    app.include_router(routes(chat, settings.ingest_token, settings.admin_token, monitors))
+    app.include_router(routes(chat, settings.ingest_token, settings.admin_token, monitors, settings.settings_token))
     tasks = RuntimeTasks(sessions, registry, gateway, delegated)
     app.include_router(delegation_routes(delegated,settings.settings_token))
     app.include_router(memory_routes(MemoryEngine(sessions,settings.qq_app_id),archives,settings.settings_token))

@@ -19,13 +19,14 @@ import psycopg
 
 from app.core.config import ROOT
 from backup_baseline import checksum, pg_bin, require, run_evidence
-from phase1_drill import package
+from release_source import package
 from restore_drill import check_api, pg_url, private_profile, server
 
 
 def stage(work, bundle):
     manifest = json.loads((bundle / "manifest.json").read_bytes())
     for name, digest in manifest["sha256"].items():
+        require(Path(name).name == name and not (bundle / name).is_symlink(), "Invalid backup member")
         require(checksum(bundle / name) == digest, "Snapshot checksum mismatch")
     for name in ("manifest.json", "chat.pgdump"):
         shutil.copyfile(bundle / name, work / name)
@@ -119,7 +120,7 @@ with psycopg.connect(dbname='restored') as db:
         )
         result["restored_tables"] = len(saved["tables"])
         baseline_revision = saved["revision"]
-        headers = {"Authorization": "Bearer " + env["FISH_ADMIN_TOKEN"]}
+        headers = {"Authorization": "Bearer " + env["FISH_ADMIN_TOKEN"], "X-Fish-Settings-Token": env["FISH_SETTINGS_TOKEN"]}
 
         def owner_receipt(client):
             row = client.get("/v1/admin/runs/21", headers=headers).raise_for_status().json()
@@ -146,12 +147,12 @@ with psycopg.connect(dbname='restored') as db:
 
         desktop_baseline = None
         owner_baseline = None
-        if baseline_revision in {"0005_agent_runtime","0006_external_delegations","0007_desktop_pet","0008_preference_memory"}:
+        if baseline_revision in {"0005_agent_runtime","0006_external_delegations","0007_desktop_pet","0008_preference_memory","0009_companion_perception"}:
             with server(
                 work, "previous", dict(env, PYTHONPATH=str(old / "scripts")), "rollback_monitor:readonly_app"
             ) as client:
                 owner_baseline=owner_receipt(client)
-                if baseline_revision in {"0007_desktop_pet","0008_preference_memory"}:
+                if baseline_revision in {"0007_desktop_pet","0008_preference_memory","0009_companion_perception"}:
                     desktop_baseline=desktop_receipts(client)
         py("-m", "alembic", "upgrade", "head")
         with server(work, "candidate", env) as client:
@@ -182,7 +183,7 @@ with psycopg.connect(dbname='restored') as db:
         )
         # Direct script entry is necessary for spawn-based tool workers.
         rid = int(py("scripts/phase2_drill.py", "--sample", capture=True).stdout.strip())
-        auth = {"Authorization": "Bearer " + env["FISH_ADMIN_TOKEN"]}
+        auth = headers
 
         def get(client, path):
             return client.get("/v1/admin/" + path, headers=auth).raise_for_status().json()
@@ -275,7 +276,7 @@ def main():
         env["DENIED"] = json.dumps(
             [
                 str(p)
-                for p in (ROOT, Path.home() / ".dsh", Path("/Applications/DeepSeek Harness.app"))
+for p in (ROOT.parent, ROOT / ".runtime", Path.home() / ".dsh", Path("/Applications/DeepSeek Harness.app"))
                 if p.exists()
             ]
         )

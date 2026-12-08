@@ -2,7 +2,7 @@ from datetime import timedelta
 import hashlib
 import secrets
 
-from app.crud import agent_settings, identity
+from app.crud import agent_settings, delegations, identity
 from app.utils.clock import now
 
 
@@ -49,6 +49,7 @@ class AgentSettings:
             elif section == "home":
                 agent_settings.configure_home(db, agent, update.name, update.enabled)
             elif section == "unbind":
+                delegations.revoke_owner_grants(db)
                 agent.owner_id = None
                 agent.owner_generation += 1
                 agent_settings.clear_pairing(db, agent.id)
@@ -75,6 +76,7 @@ def finish_pairing(db, agent, audit, app_id, code):
     if not (audit.official_direct and pending and pending.app_id == app_id and pending.expires_at > now()
             and agent.owner_id is None and secrets.compare_digest(pending.digest, hashlib.sha256(code.encode()).hexdigest())):
         return
+    delegations.revoke_owner_grants(db)
     agent.owner_id = audit.principal_id
     agent.owner_generation += 1
     agent.revision += 1
