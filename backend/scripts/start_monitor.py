@@ -1,5 +1,6 @@
 """Start the local macOS installation and open the QQ monitor in the default browser."""
 import fcntl
+import json
 import os
 from pathlib import Path
 import shlex
@@ -12,7 +13,11 @@ import httpx
 from sqlalchemy.engine import make_url
 
 from app.core.config import ROOT, Settings, configuration, database_url
+from app.core.db import connect
 from app.core.version import build_id
+from app.service.desktop import Desktop
+from app.service.monitor_sessions import MonitorSessions
+from app.stores.pet_window import PetWindow
 
 
 BASE_URL = "http://127.0.0.1:18764"
@@ -90,6 +95,31 @@ def start_backend(client, expected_build):
         raise
 
 
+def open_in_browser(url):
+    # Pass the short-lived fragment via stdin, outside process arguments and launch logs.
+    script = ("ObjC.import('AppKit'); "
+              "if (!$.NSWorkspace.sharedWorkspace.openURL($.NSURL.URLWithString("
+              + json.dumps(url) + "))) throw Error('无法打开默认浏览器');")
+    subprocess.run(["/usr/bin/osascript", "-l", "JavaScript", "-"], input=script,
+                   text=True, stdout=subprocess.DEVNULL, check=True)
+
+
+def open_console(settings, monitor_url, open_url=open_in_browser):
+    engine, sessions = connect(settings.database_url)
+    try:
+        login = MonitorSessions(sessions, settings.admin_token, settings.settings_token)
+        open_url(monitor_url + "#launch=" + login.launch_ticket())
+        if settings.settings_token:
+            window = PetWindow(settings.pet_directory)
+            try:
+                if Desktop(sessions, settings.qq_app_id, window).state()["options"]["auto_open"]:
+                    window.action("open")
+            except (ValueError, OSError, RuntimeError):
+                print("监控已打开；桌宠暂不可用，可在陪伴设置里重试。", flush=True)
+    finally:
+        engine.dispose()
+
+
 def main():
     os.umask(0o077)
     RUNTIME.mkdir(mode=0o700, exist_ok=True)
@@ -106,17 +136,10 @@ def main():
         else:
             start_backend(client, expected_build)
             print("小肥鱼后端已启动。", flush=True)
-    subprocess.run(["/usr/bin/open", MONITOR_URL], check=True)
     if running and running != expected_build:
+        subprocess.run(["/usr/bin/open", MONITOR_URL], check=True)
         return
-    try:
-        with httpx.Client(base_url=BASE_URL,timeout=30,trust_env=False,
-                          headers={"Authorization":"Bearer "+Settings.load().settings_token}) as client:
-            state=client.get("/v1/settings/desktop").raise_for_status().json()
-            if state["options"]["auto_open"]:
-                client.post("/v1/settings/desktop/window/open").raise_for_status()
-    except (ValueError, OSError, httpx.HTTPError):
-        print("监控已打开；桌宠暂不可用，可在陪伴设置里重试。", flush=True)
+    open_console(Settings.load(), MONITOR_URL)
 
 
 if __name__ == "__main__":

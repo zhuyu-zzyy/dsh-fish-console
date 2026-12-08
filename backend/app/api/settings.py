@@ -5,10 +5,9 @@ from fastapi.responses import FileResponse
 
 from app.schemas.identity import AgentEdit, HomeEdit, Revision, RoleEdit
 from app.service.agent_settings import SettingsConflict
-from .routes import bearer
 
 
-def settings_routes(service, token):
+def settings_routes(service, authorize_settings):
     pages = APIRouter()
 
     @pages.get("/settings", include_in_schema=False)
@@ -19,7 +18,7 @@ def settings_routes(service, token):
     def no_cache(response: Response):
         response.headers["Cache-Control"] = "no-store"
 
-    protected = APIRouter(prefix="/v1/settings", dependencies=[Depends(bearer(token)), Depends(no_cache)])
+    protected = APIRouter(prefix="/v1/settings", dependencies=[Depends(authorize_settings), Depends(no_cache)])
 
     def call(fn, *args):
         try:

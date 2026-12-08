@@ -14,5 +14,12 @@ def active(db, digest):
         MonitorSession.digest == digest, MonitorSession.expires_at > now())) is not None
 
 
+def consume(db, digest):
+    deleted = db.scalar(delete(MonitorSession).where(
+        MonitorSession.digest == digest, MonitorSession.expires_at > now()
+    ).returning(MonitorSession.digest))
+    return deleted is not None
+
+
 def revoke(db, digest):
     db.execute(delete(MonitorSession).where(MonitorSession.digest == digest))

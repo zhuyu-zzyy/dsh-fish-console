@@ -5,16 +5,14 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
 from app.domain.conversation import MessageConflict
 from app.schemas.chat import InboundMessage, MessageView, Receipt, RoomView, RunView
 from app.service.monitor_sessions import MonitorSessions, REMEMBER_SECONDS
-
-
-COOKIE_NAME = "fish_monitor_session"
-ADMIN_PATH = "/v1/admin"
+from .browser import (ADMIN_PATH, COOKIE_NAME, MANAGER_COOKIE, MANAGER_PATH, browser_id, browser_routes,
+                      clear_session_cookie, local_page, same_origin_write, set_session_cookie)
 
 
 def bearer(expected: str, browser_sessions: MonitorSessions | None = None):
@@ -29,13 +27,34 @@ def bearer(expected: str, browser_sessions: MonitorSessions | None = None):
     return check
 
 
+def settings_auth(expected, browser_sessions):
+    manual = bearer(expected)
+
+    def check(request: Request, authorization: str = Header(default="")):
+        if authorization or not expected:
+            return manual(request, authorization)
+        manager = request.cookies.get(MANAGER_COOKIE)
+        if manager and request.method not in {"GET", "HEAD"}:
+            same_origin_write(request)
+        if local_page(request) and browser_sessions.manages(manager, browser_id(request)):
+            return
+        raise HTTPException(401, "settings_session_required")
+
+    return check
+
+
 def routes(chat, ingest_token: str, admin_token: str, browser_sessions: MonitorSessions, settings_token: str):
     router = APIRouter()
 
     def no_cache(response: Response):
         response.headers["Cache-Control"] = "no-store"
 
-    def private_view(token: str = Header(default="", alias="X-Fish-Settings-Token")):
+    def private_view(request: Request, token: str = Header(default="", alias="X-Fish-Settings-Token"),
+                     grant: str = Header(default="", alias="X-Fish-Private-View")):
+        if grant:
+            if local_page(request) and browser_sessions.can_reveal(request.cookies.get(MANAGER_COOKIE), grant, browser_id(request)):
+                return True
+            raise HTTPException(403, "private_view_expired")
         if not token:
             return False
         if not settings_token or not secrets.compare_digest(token.encode(), settings_token.encode()):
@@ -44,10 +63,19 @@ def routes(chat, ingest_token: str, admin_token: str, browser_sessions: MonitorS
 
     admin = APIRouter(prefix=ADMIN_PATH, dependencies=[Depends(bearer(admin_token, browser_sessions)), Depends(no_cache)])
 
+    @router.get("/assets/browser-session.js", include_in_schema=False)
+    def browser_script():
+        return FileResponse(Path(__file__).with_name("browser-session.js"), media_type="text/javascript",
+                            headers={"Cache-Control": "no-cache"})
+
     @router.get("/health")
     def health(request: Request):
         return {"status": "ok", "version": request.app.version, "build": request.app.state.build,
                 "schema_revision": request.app.state.schema_revision}
+
+    @router.get("/", include_in_schema=False)
+    def home():
+        return RedirectResponse("/admin?channel=qq", status_code=302)
 
     @router.get("/admin", include_in_schema=False)
     def dashboard():
@@ -57,18 +85,26 @@ def routes(chat, ingest_token: str, admin_token: str, browser_sessions: MonitorS
 
     @router.post(ADMIN_PATH + "/session", dependencies=[Depends(bearer(admin_token))], status_code=204)
     def login(request: Request, remember: bool = Body(embed=True)):
+        manager = request.cookies.get(MANAGER_COOKIE)
+        if manager:
+            same_origin_write(request)
+            browser_sessions.revoke(manager=manager)
         value = browser_sessions.issue(remember, request.cookies.get(COOKIE_NAME))
         response = Response(status_code=204, headers={"Cache-Control": "no-store"})
-        response.set_cookie(COOKIE_NAME, value, max_age=REMEMBER_SECONDS if remember else None,
-                            path=ADMIN_PATH, httponly=True, samesite="strict", secure=request.url.scheme == "https")
+        set_session_cookie(response, request, COOKIE_NAME, ADMIN_PATH, value, REMEMBER_SECONDS if remember else None)
+        if manager:
+            clear_session_cookie(response, request, MANAGER_COOKIE, MANAGER_PATH)
         return response
 
     @router.delete(ADMIN_PATH + "/session", status_code=204)
     def logout(request: Request):
-        browser_sessions.revoke(request.cookies.get(COOKIE_NAME))
+        manager = request.cookies.get(MANAGER_COOKIE)
+        if manager:
+            same_origin_write(request)
+        browser_sessions.revoke(request.cookies.get(COOKIE_NAME), manager)
         response = Response(status_code=204, headers={"Cache-Control": "no-store"})
-        response.delete_cookie(COOKIE_NAME, path=ADMIN_PATH, httponly=True, samesite="strict",
-                               secure=request.url.scheme == "https")
+        clear_session_cookie(response, request, COOKIE_NAME, ADMIN_PATH)
+        clear_session_cookie(response, request, MANAGER_COOKIE, MANAGER_PATH)
         return response
 
     @router.post("/v1/simulator/messages", response_model=Receipt, status_code=202, dependencies=[Depends(bearer(ingest_token))])
@@ -117,5 +153,6 @@ def routes(chat, ingest_token: str, admin_token: str, browser_sessions: MonitorS
                     await asyncio.sleep(1)
         return StreamingResponse(feed(), media_type="text/event-stream", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
+    router.include_router(browser_routes(browser_sessions))
     router.include_router(admin)
     return router

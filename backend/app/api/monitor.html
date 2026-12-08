@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>小肥鱼 · 对话监控</title>
+<script src="/assets/browser-session.js"></script>
 <style>
 :root{color-scheme:light dark;--bg:#f4f5ef;--card:#fffef8;--ink:#182f28;--muted:#53665c;--line:#c9d3c8;--accent:#246b50;--tint:#e4f1e4;--error:#a1372b}
 @media(prefers-color-scheme:dark){:root{--bg:#19241e;--card:#202f28;--ink:#ecf1e7;--muted:#b0c0b1;--line:#43564a;--accent:#a4d6b2;--tint:#304c3b;--error:#ffb3a9}}
@@ -28,7 +29,7 @@ main{margin:22px auto}.card{background:var(--card);border:1px solid var(--line);
 <main>
 <form id="login" class="card" hidden><label>后台访问令牌<input type="password" autocomplete="off" id="key" required></label><label class="remember"><input type="checkbox" id="remember">保持登录 30 天</label><button>查看会话</button></form>
 <details id="privatePanel" hidden><summary>查看私聊及本机任务原文</summary>
-<form id="privateLogin"><label>独立设置令牌<input id="privateKey" type="password" autocomplete="off" required></label><button>临时显示 5 分钟</button></form>
+<form id="privateLogin"><label id="privateKeyLabel">独立设置令牌<input id="privateKey" type="password" autocomplete="off" required></label><button>临时显示 5 分钟</button></form>
 <button id="privateLock" hidden>立即隐藏原文</button><span id="privateNotice" role="status"></span></details>
 <p id="error" role="alert"></p>
 <section class="grid" id="panel" hidden>
@@ -68,7 +69,17 @@ const time = value => new Date(value).toLocaleTimeString("zh-CN");
 let room = null, runId = null, pageOffset = null;
 let roomCursor = startingCursor, roomBack = startingCursor ? [0] : [];
 let revision = 0, timer = null;
-let privateToken = "", privateTimer = null, privateEpoch = 0;
+let privateHeaders = null, privateTimer = null, privateEpoch = 0, canManage = false;
+const sessionChanges = typeof BroadcastChannel === "function" ? new BroadcastChannel("fish-console-session") : null;
+function managementAccess(allowed) {
+  canManage = allowed;
+  el("privateKeyLabel").hidden = allowed;
+  el("privateKey").disabled = allowed;
+}
+async function readAccess() {
+  const result = await browserFetch("/v1/browser/session", {cache:"no-store", credentials:"same-origin"});
+  managementAccess(result.ok && (await result.json()).can_manage === true);
+}
 
 function node(tag, text, className) {
   const element = document.createElement(tag);
@@ -77,9 +88,10 @@ function node(tag, text, className) {
   return element;
 }
 
-async function query(path, token = privateToken) {
-  const headers = token && /^(conversations|runs)([/?]|$)/.test(path) ? {"X-Fish-Settings-Token": token} : {};
-  const response = await fetch("/v1/admin/" + path, {credentials: "same-origin", cache: "no-store", headers});
+async function query(path, authorization = privateHeaders) {
+  const headers = authorization && /^(conversations|runs)([/?]|$)/.test(path) ? authorization : {};
+  const read = headers["X-Fish-Private-View"] ? browserFetch : fetch;
+  const response = await read("/v1/admin/" + path, {credentials: "same-origin", cache: "no-store", headers});
   if (!response.ok) {
     const error = Error("读取失败 · HTTP " + response.status);
     error.status = response.status;
@@ -227,7 +239,7 @@ async function refresh() {
     if (stamp !== revision) return;
     if (error.status === 401) {
       showLogin(el("panel").hidden ? "" : "登录已失效，请重新输入令牌。");
-    } else if (error.status === 403 && privateToken) {
+    } else if (error.status === 403 && privateHeaders) {
       lockPrivate(true);
     } else {
       if (el("panel").hidden) el("login").hidden = false;
@@ -260,11 +272,18 @@ function lockPrivate(reload) {
   el("privateLock").hidden = true;
   el("privateLogin").hidden = false;
   el("privatePanel").open = false;
-  if (!privateToken) return;
-  privateToken = "";
+  if (!privateHeaders) return;
+  const grant = privateHeaders["X-Fish-Private-View"];
+  privateHeaders = null;
+  if (grant) revokeView(grant);
   revision++;
   for (const id of ["title", "kind", "rooms", "timeline", "fields"]) el(id).replaceChildren();
   if (reload) refresh();
+}
+
+function revokeView(grant) {
+  browserFetch("/v1/browser/private-view", {method:"DELETE", credentials:"same-origin", keepalive:true,
+    headers:{"X-Fish-Private-View":grant}}).catch(() => {});
 }
 
 el("privateLogin").onsubmit = async event => {
@@ -272,13 +291,27 @@ el("privateLogin").onsubmit = async event => {
   const epoch = ++privateEpoch, token = el("privateKey").value;
   el("privateKey").value = "";
   try {
-    await query("conversations?limit=1", token);
-    if (epoch !== privateEpoch || document.hidden) return;
-    privateToken = token;
+    let headers, seconds = 300;
+    if (canManage) {
+      const result = await browserFetch("/v1/browser/private-view", {method:"POST", credentials:"same-origin", cache:"no-store"});
+      if (!result.ok) {
+        if (result.status === 403) managementAccess(false);
+        throw Error("设置登录已失效");
+      }
+      const view = await result.json();
+      if (epoch !== privateEpoch || document.hidden) { revokeView(view.grant); return; }
+      headers = {"X-Fish-Private-View":view.grant};
+      seconds = view.seconds;
+    } else {
+      headers = {"X-Fish-Settings-Token":token};
+      await query("conversations?limit=1", headers);
+      if (epoch !== privateEpoch || document.hidden) return;
+    }
+    privateHeaders = headers;
     el("privateLogin").hidden = true;
     el("privateLock").hidden = false;
     el("privateNotice").textContent = "切换到其他页面时自动隐藏";
-    privateTimer = setTimeout(() => lockPrivate(true), 5 * 60000);
+    privateTimer = setTimeout(() => lockPrivate(true), seconds * 1000);
     refresh();
   } catch (error) {
     if (epoch === privateEpoch) el("privateNotice").textContent = error.status === 403 ? "设置令牌无效" : "验证失败";
@@ -304,6 +337,7 @@ el("login").onsubmit = async event => {
     });
     if (!response.ok) throw Error(response.status === 401 ? "令牌无效，请重新输入。" : "登录失败 · HTTP " + response.status);
     el("key").value = "";
+    managementAccess(false);
     await refresh();
   } catch (error) {
     el("error").textContent = error.message;
@@ -320,6 +354,8 @@ el("logout").onclick = async () => {
     const response = await fetch("/v1/admin/session", {method: "DELETE", credentials: "same-origin"});
     if (!response.ok) throw Error("退出失败 · HTTP " + response.status);
     el("remember").checked = false;
+    managementAccess(false);
+    sessionChanges?.postMessage("logout");
     showLogin("");
   } catch (error) {
     el("error").textContent = error.message;
@@ -331,5 +367,28 @@ el("logout").onclick = async () => {
 el("channel").onchange = () => { roomBack = []; roomCursor = 0; selectRoom(null); };
 el("olderRooms").onclick = () => { roomCursor = roomBack.pop() || 0; selectRoom(null); };
 el("closeDetail").onclick = () => { runId = null; refresh(); };
-refresh();
+if (sessionChanges) sessionChanges.onmessage = ({data}) => {
+  if (data === "logout") { managementAccess(false); showLogin(""); }
+  if (data === "settings-locked") { managementAccess(false); lockPrivate(true); }
+};
+async function enterConsole() {
+  const ticket = new URLSearchParams(location.hash.slice(1)).get("launch");
+  let message = "";
+  if (ticket !== null) {
+    history.replaceState(null, "", location.pathname + location.search);
+    try {
+      const result = await browserFetch("/v1/browser/session", {method:"POST", credentials:"same-origin",
+        cache:"no-store", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ticket})});
+      if (!result.ok) message = "启动授权已失效，请再双击「启动小肥鱼.command」。";
+    } catch { message = "暂时连不上小肥鱼，请重新打开启动器。"; }
+  }
+  try { await readAccess(); } catch { managementAccess(false); }
+  await refresh();
+  if (message && !el("login").hidden) el("error").textContent = message;
+}
+if (location.protocol === "file:") location.replace("http://127.0.0.1:18764/admin?channel=qq");
+else {
+  window.addEventListener("hashchange", enterConsole);
+  enterConsole();
+}
 </script></body></html>

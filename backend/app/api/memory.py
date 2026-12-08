@@ -11,10 +11,9 @@ from app.schemas.memory import (
 )
 from app.service.preference_memory import MemoryProblem
 from app.schemas.memory import ArchiveError
-from .routes import bearer
 
 
-def memory_routes(engine, archives, token):
+def memory_routes(engine, archives, authorize_settings):
     pages = APIRouter()
 
     @pages.get("/assets/memory-settings.js", include_in_schema=False)
@@ -24,7 +23,7 @@ def memory_routes(engine, archives, token):
     def private(response: Response):
         response.headers["Cache-Control"] = "no-store"
 
-    api = APIRouter(prefix="/v1/settings/memory", dependencies=[Depends(bearer(token)), Depends(private)])
+    api = APIRouter(prefix="/v1/settings/memory", dependencies=[Depends(authorize_settings), Depends(private)])
 
     def call(fn, *args):
         try:

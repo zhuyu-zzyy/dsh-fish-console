@@ -47,7 +47,7 @@ async def main():
         path = urlsplit(url).path
         if path == "/settings":
             await req.fulfill(path=files / "settings.html", content_type="text/html; charset=utf-8")
-        elif path in ("/assets/memory-settings.js", "/assets/companion-settings.js"):
+        elif path in ("/assets/memory-settings.js", "/assets/companion-settings.js", "/assets/browser-session.js"):
             await req.fulfill(path=files / Path(path).name, content_type="text/javascript; charset=utf-8")
         elif path in api:
             await req.fulfill(json=api[path])

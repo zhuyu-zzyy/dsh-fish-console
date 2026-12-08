@@ -1,10 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException
-from app.api.routes import bearer
 from app.schemas.delegation import GrantEdit
 
 
-def delegation_routes(service, token):
-    router = APIRouter(prefix="/v1/settings/dsh", dependencies=[Depends(bearer(token))])
+def delegation_routes(service, authorize_settings):
+    router = APIRouter(prefix="/v1/settings/dsh", dependencies=[Depends(authorize_settings)])
 
     @router.get("")
     def state(probe: bool = False):

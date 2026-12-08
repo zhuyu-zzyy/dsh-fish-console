@@ -17,7 +17,9 @@ chmod 600 .env
 
 新安装可在已有 PostgreSQL 服务上用应用账号建立空库 `createdb fish_companion`，该账号需要在库的 public schema 建表。填写 `FISH_DATABASE_URL`，例如 `postgresql+psycopg://localhost/fish_companion`。正式启动会执行 `alembic upgrade head`。本机既有安装使用 `.runtime/pgdata` 与 `.runtime/socket`，由启动器按需启动相应版本的 pg_ctl。外部数据库由其管理员启动。先取备份再切换已运行的构建。
 
-配置按进程环境、`backend/.env`、`backend/.runtime/local.env` 的顺序读取。分别生成监控令牌和模拟写入令牌（每个至少 20 字符），以及独立设置令牌（至少 24 字符）。可用密码管理器生成并保存。已配置的实例直接复用原值。监控支持保持登录 30 天；查看私聊正文需要在监控上另外用设置权限临时解锁。修改设置只走设置 API。设置令牌也可存于权限 0600 的 `.runtime/settings-token`。本人身份通过管理端配对和 QQ 官方单聊事件绑定。
+配置按进程环境、`backend/.env`、`backend/.runtime/local.env` 的顺序读取。分别生成监控和模拟写入令牌（各至少 20 字符），以及独立设置令牌（至少 24 字符）。已有安装复用原值。设置令牌也可存放在权限 0600 的 `.runtime/settings-token`。本人 QQ 身份通过管理端配对和官方单聊事件绑定。
+
+双击启动器，通过一次性本机授权进入 QQ 监控，点击「陪伴设置与桌宠」可直接管理。可收藏 `http://127.0.0.1:18764/admin?channel=qq` 或 `/settings`，使用同一浏览器资料时登录有效 30 天。只读监控令牌独立有效。私聊正文默认隐藏，点击「临时显示 5 分钟」才会显示，切换页面或手动隐藏会提前锁回。「锁定设置」仅注销配置权限，「退出监控」同时注销浏览器的监控和管理会话。
 
 `LLM_API_BASE` 和 `LLM_API_KEY` 配置获授权的 HTTPS 模型网关。QQ 需要同时填写 `QQ_APP_ID` 与 `QQ_APP_SECRET`。恢复演练使用不含这些凭证的新环境。正常关闭的 DSH、主动问候、记忆授权和屏幕外发均由独立后端保存；在设置页分别核对。
 
