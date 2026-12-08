@@ -10,7 +10,7 @@ from app.api.desktop import desktop_routes
 from app.api.companionship import companion_routes
 from app.api.memory import memory_routes
 from app.api.delegations import delegation_routes
-from app.api.routes import routes
+from app.api.routes import routes, settings_auth
 from app.api.runtime import runtime_routes
 from app.api.settings import settings_routes
 from app.api.qq_events import message as qq_message
@@ -95,13 +95,14 @@ def create_app(settings: Settings | None = None, *, model=None, start_worker=Tru
 
     app = FastAPI(title="小肥鱼陪伴服务", version=release_version(), lifespan=lifespan)
     app.state.build = build_id()
-    monitors = MonitorSessions(sessions, settings.admin_token)
+    monitors = MonitorSessions(sessions, settings.admin_token, settings.settings_token)
+    edit_settings = settings_auth(settings.settings_token, monitors)
     app.include_router(routes(chat, settings.ingest_token, settings.admin_token, monitors, settings.settings_token))
     tasks = RuntimeTasks(sessions, registry, gateway, delegated)
-    app.include_router(delegation_routes(delegated,settings.settings_token))
-    app.include_router(memory_routes(MemoryEngine(sessions,settings.qq_app_id),archives,settings.settings_token))
-    app.include_router(companion_routes(scheduler,perception,settings.settings_token,settings.admin_token,monitors))
-    app.include_router(desktop_routes(Desktop(sessions,settings.qq_app_id,window),settings.settings_token))
-    app.include_router(runtime_routes(chat, tasks, settings.admin_token, monitors, settings.settings_token))
-    app.include_router(settings_routes(AgentSettings(sessions, settings.qq_app_id), settings.settings_token))
+    app.include_router(delegation_routes(delegated,edit_settings))
+    app.include_router(memory_routes(MemoryEngine(sessions,settings.qq_app_id),archives,edit_settings))
+    app.include_router(companion_routes(scheduler,perception,edit_settings,settings.admin_token,monitors))
+    app.include_router(desktop_routes(Desktop(sessions,settings.qq_app_id,window),edit_settings))
+    app.include_router(runtime_routes(chat, tasks, settings.admin_token, monitors, edit_settings))
+    app.include_router(settings_routes(AgentSettings(sessions, settings.qq_app_id), edit_settings))
     return app

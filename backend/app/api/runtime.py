@@ -11,10 +11,10 @@ from app.schemas.runtime import TaskRequest
 from .routes import bearer
 
 
-def runtime_routes(chat, tasks, admin_token, monitor_sessions, settings_token):
+def runtime_routes(chat, tasks, admin_token, monitor_sessions, authorize_settings):
     api = APIRouter()
     reader = APIRouter(prefix="/v1/admin/runtime", dependencies=[Depends(bearer(admin_token, monitor_sessions))])
-    writer = APIRouter(prefix="/v1/settings/tasks", dependencies=[Depends(bearer(settings_token))])
+    writer = APIRouter(prefix="/v1/settings/tasks", dependencies=[Depends(authorize_settings)])
 
     @writer.post("", response_model=Receipt, status_code=202)
     def create(request: TaskRequest):

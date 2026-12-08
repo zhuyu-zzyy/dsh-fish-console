@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer"><title>小肥鱼 · 陪伴设置</title>
+<script src="/assets/browser-session.js"></script>
 <style>
 :root{color-scheme:light dark;--bg:#f3f6f5;--paper:#fff;--text:#20302f;--muted:#506560;--line:#cfdad6;--accent:#176854}
 @media(prefers-color-scheme:dark){:root{--bg:#141c1a;--paper:#202b27;--text:#edf4f0;--muted:#b0bfb8;--line:#485b52;--accent:#94d9bd}}
@@ -15,7 +16,7 @@ textarea{min-height:110px;resize:vertical}button{font:inherit;padding:6px 14px;b
 .controls,#tabs,.sectionHead{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sectionHead{justify-content:space-between}.controls{margin-bottom:20px}#tabs{justify-content:flex-start;margin:0 0 16px}#tabs [aria-pressed=true],form>button{color:var(--paper);background:var(--accent)}legend{font-weight:600;padding:0 .5em}button:hover{filter:brightness(.94)}button:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 </style></head><body><header><h1>小肥鱼 · 陪伴设置</h1><nav><a href="/admin?channel=qq">对话监控</a><button id="lock" hidden>锁定设置</button></nav></header>
 <main><output id="notice" role="status"></output>
-<section id="login"><form id="unlock"><h2>解锁本机设置</h2><label>设置令牌<input id="key" type="password" autocomplete="off" required></label><button>进入设置</button></form></section>
+<section id="login" hidden><form id="unlock"><h2>解锁本机设置</h2><p>在本机双击「启动小肥鱼.command」即可进入，也可使用独立设置令牌。</p><label>设置令牌<input id="key" type="password" autocomplete="off" required></label><button>进入设置</button></form></section>
 <div id="panel" hidden><nav id="tabs" aria-label="设置分类"><button>角色与身份</button><button>陪伴工作区</button><button>DSH 工具</button><button>桌宠</button><button>陪伴记忆</button><button>主动陪伴</button><button>屏幕感知</button></nav>
 <section><h2>Agent</h2><p id="agentMeta"></p><form id="agentForm"><div class="row"><label>名称<input id="agentName" required maxlength="40"></label><label>绑定角色<select id="agentRole"></select></label></div><label><input id="agentEnabled" type="checkbox"> 启用 Agent</label><button>保存 Agent</button></form></section>
 <section><h2>角色</h2><label>当前编辑<select id="roleId"></select></label><p id="roleMeta"></p><form id="roleForm">
@@ -61,8 +62,13 @@ textarea{min-height:110px;resize:vertical}button{font:inherit;padding:6px 14px;b
 "use strict";
 const el=id=>document.getElementById(id), fields=["label","self_name","owner_name","persona","enabled","private_enabled","private_name","private_persona"];
 let token="",data,active;
+const sessionChanges=typeof BroadcastChannel === "function" ? new BroadcastChannel("fish-console-session") : null;
 async function api(path="",method="GET",body){
- const res=await fetch("/v1/settings"+path,{method,cache:"no-store",credentials:"omit",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:body&&JSON.stringify(body)});
+ const headers={"Content-Type":"application/json"};
+ if(token)headers.Authorization="Bearer "+token;
+ const send=token?fetch:browserFetch;
+ const res=await send("/v1/settings"+path,{method,cache:"no-store",credentials:token?"omit":"same-origin",headers,body:body&&JSON.stringify(body)});
+ if(res.status===401&&!token&&!el("panel").hidden)location.reload();
  if(!res.ok){const d=await res.json();throw Error(res.status===401?"设置令牌无效":typeof d.detail==="string"?d.detail:"请检查输入字段")}return res.json()
 }
 function listen(id,event,fn){el(id).addEventListener(event,async e=>{e.preventDefault();el("notice").textContent="";try{await fn()}catch(err){el("notice").textContent=err.message}})}
@@ -141,8 +147,21 @@ listen("dshToggle","click",async()=>{
  await api("/dsh","PUT",{enabled:!dsh.enabled,revision:dsh.revision});await loadDsh(true)
 });
 async function save(path,body){await api(path,"PUT",body);await load();el("notice").textContent="已保存"}
-listen("unlock","submit",async()=>{token=el("key").value.trim();await load();el("key").value="";el("login").hidden=true;el("panel").hidden=false;el("lock").hidden=false});
-listen("lock","click",()=>location.reload());listen("roleId","change",role);
+async function enterSettings(){
+ await load();el("key").value="";el("login").hidden=true;el("panel").hidden=false;el("lock").hidden=false;
+}
+listen("unlock","submit",async()=>{token=el("key").value.trim();try{await enterSettings()}catch(error){token="";throw error}});
+listen("lock","click",async()=>{
+ if(!token){
+  const result=await browserFetch("/v1/browser/settings-session",{method:"DELETE",credentials:"same-origin"});
+  if(!result.ok)throw Error("锁定失败，请重试");
+  sessionChanges?.postMessage("settings-locked");
+ }
+ location.reload();
+});
+if (sessionChanges) sessionChanges.onmessage=({data})=>{if(data==="logout"||data==="settings-locked")location.reload()};
+window.addEventListener("pageshow",event=>{if(event.persisted)location.reload()});
+listen("roleId","change",role);
 listen("reloadAll","click",async()=>{if(confirm("重新读取设置并放弃未保存的编辑？"))await load()});
 listen("agentForm","submit",()=>save("/agent",{revision:data.agent.revision,name:el("agentName").value,enabled:el("agentEnabled").checked,role_id:el("agentRole").value}));
 listen("homeForm","submit",()=>save("/home",{revision:data.agent.revision,name:el("homeName").value,enabled:el("homeEnabled").checked}));
@@ -153,4 +172,13 @@ listen("history","change",showVersion);
 listen("pair","click",async()=>{const r=await api("/owner/pairing","POST",{revision:data.agent.revision});await load();el("pairCommand").value=r.command;el("proof").hidden=false;el("pairCommand").select()});
 listen("refreshBinding","click",async()=>{const current=await api();binding(current);if(current.agent.revision!==data.agent.revision)el("notice").textContent="配置已有变化，重新加载设置可编辑最新版本。"});
 listen("unbind","click",async()=>{if(confirm("解除当前绑定并撤销待用指令？")){await api("/owner/unbind","POST",{revision:data.agent.revision});await load()}});
+async function restoreSettings(){
+ try{
+  const response=await browserFetch("/v1/browser/session",{cache:"no-store",credentials:"same-origin"});
+  if(response.ok&&(await response.json()).can_manage){await enterSettings();return}
+ }catch{el("notice").textContent="未能恢复设置登录，请重新打开启动器或手动解锁。"}
+ el("login").hidden=false;
+}
+if(location.protocol==="file:")location.replace("http://127.0.0.1:18764/settings");
+else window.addEventListener("DOMContentLoaded",restoreSettings);
 </script><script src="/assets/memory-settings.js"></script><script src="/assets/companion-settings.js"></script></body></html>

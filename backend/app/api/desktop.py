@@ -5,13 +5,12 @@ from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 from app.schemas.desktop import Action, AppearanceEdit, LegacyAppearance, PetEdit
 from app.service.desktop import DesktopConflict
-from .routes import bearer
 
 
-def desktop_routes(desktop, token):
+def desktop_routes(desktop, authorize_settings):
     router = APIRouter()
     admin = APIRouter(
-        prefix="/v1/settings/desktop", dependencies=[Depends(bearer(token))]
+        prefix="/v1/settings/desktop", dependencies=[Depends(authorize_settings)]
     )
 
     @admin.get("")

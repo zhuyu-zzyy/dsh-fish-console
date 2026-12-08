@@ -8,7 +8,7 @@ from app.service.perception import PerceptionError
 from .routes import bearer
 
 
-def companion_routes(scheduler, screen, token, monitor_token, monitors):
+def companion_routes(scheduler, screen, authorize_settings, monitor_token, monitors):
     pages = APIRouter()
 
     def private(response: Response):
@@ -27,7 +27,7 @@ def companion_routes(scheduler, screen, token, monitor_token, monitors):
     def monitor():
         return scheduler.monitor()
 
-    api = APIRouter(prefix="/v1/settings", dependencies=[Depends(bearer(token)), Depends(private)])
+    api = APIRouter(prefix="/v1/settings", dependencies=[Depends(authorize_settings), Depends(private)])
 
     def call(fn, *args):
         try:
