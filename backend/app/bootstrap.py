@@ -6,6 +6,7 @@ from threading import Event, Thread
 from fastapi import FastAPI
 from sqlalchemy import text
 
+from app.api.delegations import delegation_routes
 from app.api.routes import routes
 from app.api.runtime import runtime_routes
 from app.api.settings import settings_routes
@@ -14,6 +15,9 @@ from app.core.config import Settings
 from app.core.db import connect
 from app.core.version import SCHEMA_REVISION, build_id
 from app.service.chat import ChatService
+from app.service.delegations import Delegations
+from app.skills.tools import ToolRegistry
+from app.stores.dsh_adapter import DshAdapter
 from app.service.agent_settings import AgentSettings
 from app.service.monitor_sessions import MonitorSessions
 from app.service.replies import ReplyService
@@ -34,18 +38,20 @@ def worker(replies, stop: Event):
             stop.wait(1)
 
 
-def create_app(settings: Settings | None = None, *, model=None, start_worker=True) -> FastAPI:
+def create_app(settings: Settings | None = None, *, model=None, start_worker=True, external_adapter=None) -> FastAPI:
     settings = settings or Settings.load()
     engine, sessions = connect(settings.database_url)
     gateway = model or Kimi(settings.base_url, settings.api_key, settings.model)
     qq_client = QQClient(settings.qq_app_id, settings.qq_app_secret) if settings.qq_app_id else None
     chat = ChatService(sessions, settings.qq_app_id)
-    replies = ReplyService(sessions, gateway, qq_client)
+    delegated = Delegations(sessions, external_adapter or DshAdapter(settings.dsh_directory))
+    registry = ToolRegistry(external=(delegated.tool,))
+    replies = ReplyService(sessions, gateway, qq_client,registry=registry,delegations=delegated)
 
     @asynccontextmanager
     async def lifespan(app):
         stop = Event()
-        threads = [Thread(target=worker, args=(replies, stop), name="fish-replies", daemon=True)]
+        threads = [Thread(target=worker, args=(replies, stop), name=f"fish-replies-{i}", daemon=True) for i in range(2)]
         if qq_client:
             listener = QQListener(sessions, qq_client, chat, qq_message)
             threads.append(Thread(target=listener.run, args=(stop,), name="fish-qq", daemon=True))
@@ -73,7 +79,8 @@ def create_app(settings: Settings | None = None, *, model=None, start_worker=Tru
     app.state.build = build_id()
     monitors = MonitorSessions(sessions, settings.admin_token)
     app.include_router(routes(chat, settings.ingest_token, settings.admin_token, monitors))
-    tasks = RuntimeTasks(sessions, replies.runtime.registry, gateway)
+    tasks = RuntimeTasks(sessions, registry, gateway, delegated)
+    app.include_router(delegation_routes(delegated,settings.settings_token))
     app.include_router(runtime_routes(chat, tasks, settings.admin_token, monitors, settings.settings_token))
     app.include_router(settings_routes(AgentSettings(sessions, settings.qq_app_id), settings.settings_token))
     return app

@@ -6,11 +6,11 @@ from app.stores.qq import QQError
 
 
 class ReplyService:
-    def __init__(self, sessions, model, qq_client=None, *, limits=None, registry=None):
+    def __init__(self, sessions, model, qq_client=None, *, limits=None, registry=None, delegations=None):
         self.sessions = sessions
         self.model = model
         self.qq_client = qq_client
-        self.runtime = AgentRuntime(sessions, model, qq_client, limits=limits, registry=registry)
+        self.runtime = AgentRuntime(sessions, model, qq_client, limits=limits, registry=registry,delegations=delegations)
 
     def step(self) -> bool:
         delivery = None

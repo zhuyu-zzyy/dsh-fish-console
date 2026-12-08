@@ -25,6 +25,10 @@ textarea{min-height:110px;resize:vertical}button{font:inherit;padding:6px 14px;b
 <button>保存并生效</button></form><details id="versions"><summary>版本记录</summary><label>查看版本<select id="history"></select></label><pre id="snapshot"></pre></details></section>
 <section><h2>QQ 主人绑定</h2><p id="binding"></p><button id="pair">生成私聊绑定指令</button> <button id="unbind">解除绑定</button> <button id="refreshBinding">刷新绑定状态</button><label id="proof" hidden>用本人 QQ 私聊机器人发送整行指令，10 分钟内有效<input id="pairCommand" readonly autocomplete="off" spellcheck="false"></label></section>
 <section><h2>陪伴工作区</h2><p id="room"></p><form id="homeForm"><label>工作区名称<input id="homeName" required maxlength="120"></label><label><input id="homeEnabled" type="checkbox"> 启用固定主会话</label><button>保存工作区</button></form></section>
+<section aria-labelledby="dshHeading"><h2 id="dshHeading">DSH 外部工具</h2>
+<p id="dshState"></p><p id="dshScope"></p>
+<button id="dshToggle" type="button">启用工具</button> <button id="dshCheck" type="button">检查连接</button>
+<h3>最近委托</h3><div id="dshTasks" aria-live="polite"></div></section>
 </div></main><script>
 "use strict";
 const el=id=>document.getElementById(id), fields=["label","self_name","owner_name","persona","enabled","private_enabled","private_name","private_persona"];
@@ -43,7 +47,36 @@ function binding(s){el("binding").textContent=s.owner_bound?"已绑定官方 QQ 
 async function load(){const prior=el("roleId").value;data=await api();const a=data.agent;
  el("agentMeta").textContent="Agent ID · "+a.id;el("agentName").value=a.name;el("agentEnabled").checked=a.enabled;
  const opts=data.roles.map(r=>[r.id,r.content.label]);options("agentRole",opts,a.role_id);options("roleId",opts,prior||a.role_id);role();binding(data);
- el("room").textContent="工作区 "+data.home.id+" · 固定会话 #"+data.home.session_id;el("homeName").value=data.home.name;el("homeEnabled").checked=data.home.enabled}
+ el("room").textContent="工作区 "+data.home.id+" · 固定会话 #"+data.home.session_id;el("homeName").value=data.home.name;el("homeEnabled").checked=data.home.enabled;
+ await loadDsh(false)}
+let dsh;
+const dshLabels={ready:"已连接",unchecked:"待检查",disabled:"已关闭",executor_unavailable:"执行服务未连接",pairing_denied:"DSH 已拒绝授权",untrusted_endpoint:"连接配置需要核查",unsupported_capability:"执行端版本不匹配",connection_lost:"连接中断",completed:"已完成",failed:"失败",killed:"已取消",unknown:"结果待核实",submitting:"提交中",running:"执行中",stopping:"取消中"};
+async function loadDsh(check){
+ dsh=await api("/dsh"+(check?"?probe=true":""));
+ el("dshState").textContent=(dsh.enabled?"已启用":"已停用")+" · "+(dshLabels[dsh.connection]||dsh.connection);
+ el("dshScope").textContent="只读作业自检 · "+dsh.name+" v"+dsh.version+" · 仅已验证的本人 QQ 私聊";
+ el("dshToggle").textContent=dsh.enabled?"停用工具":"启用工具";el("dshCheck").disabled=!dsh.enabled;
+ el("dshTasks").replaceChildren();
+ if(!dsh.tasks.length){el("dshTasks").textContent="暂无委托记录";return}
+ for(const task of dsh.tasks){
+  const item=document.createElement("p"); item.style.overflowWrap="anywhere";
+  item.textContent="Run #"+task.run_id+" · 会话 #"+task.conversation_id+" · "+(dshLabels[task.state]||task.state)+" · "+task.elapsed_ms+" ms · DSH "+(task.external_id||"尚无编号")+
+    (task.error?" · 错误 "+task.error:"")+(task.cancel_result?" · 取消 "+task.cancel_result:"");
+  if(["submitting","running","stopping","unknown"].includes(task.state)){
+   for(const [op,label] of [["refresh","核对状态"],["cancel","取消委托"]]){
+    const button=document.createElement("button");button.type="button";button.textContent=label;
+    button.onclick=async()=>{if(op==="cancel"&&!confirm("取消这项 DSH 委托？"))return;
+     try{await api("/dsh/tasks/"+encodeURIComponent(task.id)+"/"+op,"POST",{});await loadDsh(false)}
+     catch(err){el("notice").textContent=err.message}};item.append(" ",button);
+   }
+  }el("dshTasks").append(item);
+ }
+}
+listen("dshCheck","click",()=>loadDsh(true));
+listen("dshToggle","click",async()=>{
+ if(!dsh.enabled&&!confirm("仅授权已验证的本人 QQ 私聊执行 DSH 只读作业自检？"))return;
+ await api("/dsh","PUT",{enabled:!dsh.enabled,revision:dsh.revision});await loadDsh(true)
+});
 async function save(path,body){await api(path,"PUT",body);await load();el("notice").textContent="已保存"}
 listen("unlock","submit",async()=>{token=el("key").value.trim();await load();el("key").value="";el("login").hidden=true;el("panel").hidden=false;el("lock").hidden=false});
 listen("lock","click",()=>location.reload());listen("roleId","change",role);

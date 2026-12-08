@@ -3,13 +3,10 @@
 from dataclasses import dataclass
 from typing import Callable, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
+from app.schemas.delegation import StrictFields
 
 from app.schemas.runtime import ToolContext
-
-
-class StrictFields(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
 
 
 class AddInput(StrictFields):
@@ -46,7 +43,7 @@ class Tool:
     description: str
     inputs: type[BaseModel]
     outputs: type[BaseModel]
-    handler: Callable
+    handler: Callable | None
     permission: Literal["public", "verified_owner"]
     timeout: float = 3
     enabled: bool = True
@@ -54,6 +51,8 @@ class Tool:
     idempotency: str = "pure"
 
     def allowed(self, scope: ToolContext):
+        if self.idempotency == "lookup_only" and self.name not in scope.external_grants:
+            return False
         return self.enabled and (
             self.permission == "public"
             or (self.permission == "verified_owner" and scope.audience == "owner_direct" and scope.owner_match)
@@ -71,7 +70,7 @@ class Tool:
 
 
 class ToolRegistry:
-    def __init__(self, definitions=None):
+    def __init__(self, definitions=None, *, external=()):
         if definitions is None:
             definitions = (
                 Tool("add_numbers", "1", "计算两个整数之和。", AddInput, Sum, add, "public"),
@@ -86,7 +85,7 @@ class ToolRegistry:
                 ),
             )
         self.entries = {}
-        for tool in definitions:
+        for tool in (*definitions,*external):
             if tool.name in self.entries or tool.timeout <= 0:
                 raise ValueError("invalid_tool_definition")
             self.entries[tool.name] = tool

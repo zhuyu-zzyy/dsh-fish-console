@@ -1,6 +1,7 @@
 """Exercise a real model through the runtime using a disposable, empty database and fixed public inputs."""
 
 import argparse
+from contextlib import contextmanager
 from datetime import UTC, datetime
 import json
 import os
@@ -102,16 +103,9 @@ def exercise(work, gateway):
         engine.dispose()
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--gateway", required=True, help="Expected HTTPS base URL; must match local configuration")
-    parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument("--postgres-major", type=int, default=18)
-    args = parser.parse_args()
-    settings = Settings.load()
-    require(settings.base_url.rstrip("/") == args.gateway.rstrip("/"), "Unexpected gateway configuration")
-    os.umask(0o077)
-    binaries = pg_bin(args.postgres_major)
+@contextmanager
+def empty_cluster(postgres_major=18):
+    binaries = pg_bin(postgres_major)
     with tempfile.TemporaryDirectory(prefix="fish-model-", dir="/private/tmp") as tmp:
         work = Path(tmp)
         sock = work / "socket"
@@ -136,13 +130,28 @@ def main():
         )
         try:
             pg("createdb", "runtime_smoke")
-            model = Kimi(settings.base_url, settings.api_key, settings.model)
-            try:
-                result = exercise(work, model)
-            finally:
-                model.close()
+            yield work
         finally:
             pg("pg_ctl", "-D", data, "-m", "fast", "-w", "stop")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--gateway", required=True, help="Expected HTTPS base URL; must match local configuration"
+    )
+    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--postgres-major", type=int, default=18)
+    args = parser.parse_args()
+    settings = Settings.load()
+    require(settings.base_url.rstrip("/") == args.gateway.rstrip("/"), "Unexpected gateway configuration")
+    os.umask(0o077)
+    with empty_cluster(args.postgres_major) as work:
+        model = Kimi(settings.base_url, settings.api_key, settings.model)
+        try:
+            result = exercise(work, model)
+        finally:
+            model.close()
     args.output.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result["cases"]))

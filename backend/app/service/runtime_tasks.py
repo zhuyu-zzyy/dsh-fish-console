@@ -2,8 +2,14 @@ from app.crud import runtime
 
 
 class RuntimeTasks:
-    def __init__(self, sessions, registry, gateway):
+    def __init__(self, sessions, registry, gateway, delegations=None):
         self.sessions, self.registry, self.gateway = sessions, registry, gateway
+        self.delegations = delegations
+
+    def tools(self):
+        with self.sessions() as db:
+            enabled = self.delegations and self.delegations.grant(db).enabled
+        return [tool for tool in self.registry.describe() if tool["idempotency"]!="lookup_only" or enabled]
 
     def task(self, run_id):
         with self.sessions() as db:

@@ -24,6 +24,8 @@ from restore_drill import check_api, pg_url, prepare, private_profile, server
 def source_files():
     for name in ("alembic.ini", "pyproject.toml", "uv.lock", "README.md"):
         yield ROOT / name
+    for name in ("plugin.mjs", "package.json"):
+        yield ROOT / "integrations/dsh" / name
     for folder in ("app", "migrations", "scripts", "tests"):
         yield from sorted(p for p in (ROOT / folder).rglob("*") if p.is_file() and p.suffix in {".py",".html",".mako"})
 

@@ -41,7 +41,7 @@ def runtime_routes(chat, tasks, admin_token, monitor_sessions, settings_token):
 
     @reader.get("/tools")
     def registry():
-        return tasks.registry.describe()
+        return tasks.tools()
 
     @reader.get("/capabilities")
     def capabilities():

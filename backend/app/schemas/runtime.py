@@ -43,3 +43,4 @@ class ToolContext:
     workspace: str
     role: str
     revision: int
+    external_grants: frozenset[str] = frozenset()
