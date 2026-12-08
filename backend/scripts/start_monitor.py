@@ -12,6 +12,7 @@ import httpx
 from sqlalchemy.engine import make_url
 
 from app.core.config import ROOT, configuration, database_url
+from app.core.version import build_id
 
 
 BASE_URL = "http://127.0.0.1:18764"
@@ -31,7 +32,7 @@ def monitor_running(client):
         spec = client.get("/openapi.json").json()
         if (health.json().get("status") == "ok" and spec.get("info", {}).get("title") == "小肥鱼陪伴服务"
                 and "/v1/admin/channels/qq" in spec.get("paths", {})):
-            return True
+            return health.json().get("build") or "legacy"
     except (AttributeError, ValueError):
         pass
     raise RuntimeError(conflict)
@@ -63,7 +64,7 @@ def ensure_local_postgres():
     subprocess.run([*command, "-l", str(RUNTIME / "postgres.log"), "-o", opts, "-w", "start"], check=True)
 
 
-def start_backend(client):
+def start_backend(client, expected_build):
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=ROOT, check=True)
     log_path = RUNTIME / "backend.log"
     with log_path.open("a") as log:
@@ -74,8 +75,11 @@ def start_backend(client):
     try:
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
-            if monitor_running(client):
+            running = monitor_running(client)
+            if running == expected_build:
                 return
+            if running:
+                raise RuntimeError("端口已由另一构建接管，请核对当前服务。")
             if process.poll() is not None:
                 break
             time.sleep(.25)
@@ -92,12 +96,15 @@ def main():
     with (RUNTIME / "launcher.lock").open("a") as lock, httpx.Client(
             base_url=BASE_URL, timeout=3, trust_env=False, follow_redirects=False) as client:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        expected_build = build_id()
         running = monitor_running(client)
         ensure_local_postgres()
-        if running:
+        if running == expected_build:
             print("已复用正在运行的小肥鱼后端。", flush=True)
+        elif running:
+            print("已打开现有监控。运行服务与本地源码版本不同，新版本将在切换服务后生效。", flush=True)
         else:
-            start_backend(client)
+            start_backend(client, expected_build)
             print("小肥鱼后端已启动。", flush=True)
     subprocess.run(["/usr/bin/open", MONITOR_URL], check=True)
 

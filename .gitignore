@@ -88,6 +88,8 @@ tmp/
 *.tmp
 *.bak
 *.backup
+*.pgdump
+*.fishmemory
 *.swp
 *~
 *.tgz
