@@ -7,6 +7,7 @@
 - [安装、配置、进程与恢复](docs/standalone-operations.md)
 - [发布验收、架构图与工具扩展接口](docs/standalone-acceptance.md)
 - [独立后端接口与开发](backend/README.md)
+- [情绪引擎第一阶段验收与复测](docs/emotion-stage1.md)
 - [旧控制台迁移与兼容资料](legacy/dsh-console/README.md)
 
 本仓库根目录的 Node 清单用于本地资源和旧版测试。正式启动使用上方的 Mac 入口。

@@ -13,7 +13,7 @@ def source_files():
     for path in ("README.md", "package.json", "legacy/dsh-console/inactive.mjs", "legacy/dsh-console/README.md",
                  "docs/standalone-operations.md", "启动小肥鱼.command"):
         yield repo / path
-    for name in ("standalone-inventory.md", "standalone-acceptance.md", "standalone-legacy-tests.md"):
+    for name in ("standalone-inventory.md", "standalone-acceptance.md", "standalone-legacy-tests.md", "emotion-stage1.md"):
         document = repo / "docs" / name
         if document.is_file():
             yield document

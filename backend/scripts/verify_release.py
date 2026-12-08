@@ -95,7 +95,15 @@ def verify(work):
                     "Restored server and snapshot mismatch")
             require(client.get("/settings").status_code == 200, "Missing settings UI")
             receipts = verify_qq_runs(client, env)
-        return {"build": health["build"], "version": health.get("version"), "schema": actual["revision"],
+        extra = {}
+        if os.environ.get("FISH_VERIFY_EMOTION") == "1":
+            from emotion_drill import exercise
+            extra["emotion"] = exercise(work, env, pg, bool(expected["run14"]))
+            with server(work, "release", env) as client:
+                final = check_api(client, actual["run14"], env)
+                require(final["schema_revision"] == extra["emotion"]["upgrade"], "Final upgrade not active")
+                require(verify_qq_runs(client, env) == receipts, "Historical receipts changed after rollback")
+        return {**extra, "build": health["build"], "version": health.get("version"), "schema": actual["revision"],
                 "tables_verified": len(actual["tables"]), "rows_verified": sum(t["rows"] for t in actual["tables"].values()),
                 "historical_run14_checked": bool(actual["run14"]), "qq_receipts": receipts, "row_hashes_equal": True,
                 "ip_network_blocked": True, "originals_inaccessible": True, "qq_configured": False}
@@ -109,6 +117,8 @@ def main():
     parser.add_argument("--uv-cache", type=Path, required=True, help="Existing locked offline wheel cache")
     parser.add_argument("--qq-runs", type=int, nargs="+", default=[], metavar="ID",
                         help="Also verify these accepted QQ receipts in the restored monitor")
+    parser.add_argument("--emotion-roundtrip", action="store_true",
+                        help="Also upgrade a schema 0009 snapshot, restore emotion state and rehearse downgrade")
     args = parser.parse_args()
     os.umask(0o077)
     bundle = args.bundle.resolve()
@@ -118,6 +128,7 @@ def main():
         work = Path(tmp)
         env = stage(work, bundle)
         env["FISH_VERIFY_QQ_RUNS"] = json.dumps(args.qq_runs)
+        env["FISH_VERIFY_EMOTION"] = "1" if args.emotion_roundtrip else "0"
         env["DENIED"] = json.dumps([str(p.resolve()) for p in (ROOT.parent, ROOT / ".runtime",
                                    Path.home() / ".dsh", Path("/Applications/DeepSeek Harness.app")) if p.exists()])
         release = work / "release"

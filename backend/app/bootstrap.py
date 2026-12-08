@@ -16,7 +16,7 @@ from app.api.settings import settings_routes
 from app.api.qq_events import message as qq_message
 from app.core.config import Settings
 from app.core.db import connect
-from app.core.version import SCHEMA_REVISION, build_id, release_version
+from app.core.version import SERVICE_SCHEMAS, build_id, release_version
 from app.service.chat import ChatService
 from app.service.companion_scheduler import CompanionScheduler
 from app.service.perception import Perception
@@ -75,7 +75,7 @@ def create_app(settings: Settings | None = None, *, model=None, start_worker=Tru
         try:
             with engine.connect() as conn:
                 revision = conn.scalar(text("SELECT version_num FROM alembic_version"))
-                if revision != SCHEMA_REVISION:
+                if revision not in SERVICE_SCHEMAS:
                     raise RuntimeError("Run alembic upgrade head before starting the service")
                 app.state.schema_revision = revision
             if start_worker:

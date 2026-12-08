@@ -16,7 +16,7 @@ from psycopg import sql
 from sqlalchemy import create_engine
 
 from app.core.config import ROOT, configuration, database_url
-from app.core.version import SCHEMA_REVISION, build_id
+from app.core.version import SERVICE_SCHEMAS, build_id
 
 
 REPO = ROOT.parent
@@ -110,7 +110,7 @@ def postgres_state(db, *, verify_run14=True):
                 count += 1
         tables[name] = {"rows": count, "sha256": digest.hexdigest()}
     revisions = db.execute("SELECT version_num FROM alembic_version").fetchall()
-    require(revisions == [(SCHEMA_REVISION,)], "Unsupported database revision for this baseline")
+    require(len(revisions) == 1 and revisions[0][0] in SERVICE_SCHEMAS, "Unsupported database revision for this baseline")
     return {"revision": revisions[0][0], "tables": tables, "run14": run_evidence(db) if verify_run14 else None}
 
 

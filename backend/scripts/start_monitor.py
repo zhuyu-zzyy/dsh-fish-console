@@ -14,7 +14,7 @@ from sqlalchemy.engine import make_url
 
 from app.core.config import ROOT, Settings, configuration, database_url
 from app.core.db import connect
-from app.core.version import build_id
+from app.core.version import SERVICE_SCHEMAS, build_id
 from app.service.desktop import Desktop
 from app.service.monitor_sessions import MonitorSessions
 from app.stores.pet_window import PetWindow
@@ -41,6 +41,30 @@ def monitor_running(client):
     except (AttributeError, ValueError):
         pass
     raise RuntimeError(conflict)
+
+
+def compatible_local_login(client):
+    """Allow a staged checkout to open the verified, already-running local login service."""
+    try:
+        status = client.get("/health").raise_for_status().json()
+        paths = client.get("/openapi.json").raise_for_status().json()["paths"]
+        if status.get("schema_revision") not in SERVICE_SCHEMAS or "post" not in paths.get("/v1/browser/session", {}):
+            return False
+
+        def inspect_process(*args):
+            return subprocess.check_output(args, text=True, stderr=subprocess.DEVNULL, timeout=2).splitlines()
+
+        listeners = inspect_process("/usr/sbin/lsof", "-nP", "-a", "-iTCP@127.0.0.1:18764",
+                                    "-sTCP:LISTEN", "-u", str(os.getuid()), "-t")
+        if len(listeners) != 1 or not listeners[0].isdigit():
+            return False
+        pid = listeners[0]
+        cwd = inspect_process("/usr/sbin/lsof", "-a", "-p", pid, "-d", "cwd", "-Fn")
+        command = inspect_process("/bin/ps", "-p", pid, "-o", "command=")
+        entry = " -m uvicorn app.bootstrap:create_app --factory --host 127.0.0.1 --port 18764 "
+        return "n" + str(ROOT.resolve()) in cwd and len(command) == 1 and entry in command[0] + " "
+    except (OSError, subprocess.SubprocessError, httpx.HTTPError, AttributeError, KeyError, TypeError, ValueError):
+        return False
 
 
 def ensure_local_postgres():
@@ -132,11 +156,12 @@ def main():
         if running == expected_build:
             print("已复用正在运行的小肥鱼后端。", flush=True)
         elif running:
-            print("已打开现有监控。运行服务与本地源码版本不同，新版本将在切换服务后生效。", flush=True)
+            print("已复用现有监控。开发中的版本将在切换服务后生效。", flush=True)
         else:
             start_backend(client, expected_build)
             print("小肥鱼后端已启动。", flush=True)
-    if running and running != expected_build:
+        use_plain_url = running and running != expected_build and not compatible_local_login(client)
+    if use_plain_url:
         subprocess.run(["/usr/bin/open", MONITOR_URL], check=True)
         return
     open_console(Settings.load(), MONITOR_URL)
