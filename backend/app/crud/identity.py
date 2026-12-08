@@ -21,7 +21,7 @@ def agent(db, *, edit=False):
 def identify(db, room, run, event, official):
     control = agent(db)
     channel = room.channel
-    workspace = db.get_one(Workspace, channel)
+    workspace = db.get_one(Workspace, control.home_workspace_id if channel == "companion" else channel)
     session = db.get(AgentSession, room.id)
     if not session:
         session = AgentSession(room_id=room.id, workspace_id=workspace.id, agent_id=control.id)
