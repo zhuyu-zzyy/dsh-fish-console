@@ -134,8 +134,8 @@ def backup_postgres(directory):
         snapshot = db.execute("SELECT pg_export_snapshot()").fetchone()[0]
         state = postgres_state(db)
         version = db.info.server_version
-        connection = dict(params)
-        password = connection.pop("password", None)
+        connection = db.info.get_parameters()
+        password = connection.pop("password", None) or params.get("password")
         env = os.environ.copy()
         if password:
             env["PGPASSWORD"] = password
