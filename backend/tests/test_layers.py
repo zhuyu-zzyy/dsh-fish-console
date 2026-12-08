@@ -7,7 +7,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SHARED = {"schemas", "enums", "utils"}
 RULES = {
     "api": SHARED | {"domain", "service"},
-    "service": SHARED | {"domain", "models", "crud", "stores", "skills", "context_engine"},
+    "service": SHARED | {"domain", "models", "crud", "stores", "skills", "context_engine", "emotion_engine"},
+    "emotion_engine": SHARED,
     "crud": SHARED | {"domain", "models", "core"},
     "stores": SHARED | {"core"},
     "skills": SHARED | {"domain"},

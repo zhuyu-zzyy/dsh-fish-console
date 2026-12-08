@@ -49,7 +49,8 @@ def authorize(db, run):
     if not audit:
         return None, None, "missing_identity"
     session = db.get_one(AgentSession, run.room_id)
-    trigger = db.get_one(Message, run.trigger_id)
+    # Authorization needs only the sender and room, including for content-free consumers.
+    trigger = db.execute(select(Message.room_id, Message.sender_id).where(Message.id == run.trigger_id)).one()
     room = db.get_one(Room, run.room_id)
     principal = db.get_one(Principal, audit.principal_id)
     workspace = db.get_one(Workspace, session.workspace_id)

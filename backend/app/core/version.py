@@ -6,7 +6,9 @@ from .desktop_assets import desktop_files
 from .memory_assets import codec_files
 
 
-SCHEMA_REVISION = "0009_companion_perception"
+SCHEMA_REVISION = "0010_emotion_engine"
+# The web service has no emotion consumers in stage one. Both layouts serve its existing routes.
+SERVICE_SCHEMAS = frozenset({"0009_companion_perception", SCHEMA_REVISION})
 
 
 def release_version() -> str:
