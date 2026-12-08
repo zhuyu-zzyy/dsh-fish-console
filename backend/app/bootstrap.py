@@ -1,0 +1,67 @@
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+from threading import Event, Thread
+
+from fastapi import FastAPI
+from sqlalchemy import text
+
+from app.api.routes import routes
+from app.api.qq_events import message as qq_message
+from app.core.config import Settings
+from app.core.db import connect
+from app.service.chat import ChatService
+from app.service.monitor_sessions import MonitorSessions
+from app.service.replies import ReplyService
+from app.service.qq_connection import QQListener
+from app.stores.kimi import Kimi
+from app.stores.qq import QQClient
+
+
+def worker(replies, stop: Event):
+    log = logging.getLogger(__name__)
+    while not stop.is_set():
+        try:
+            if not replies.step():
+                stop.wait(.25)
+        except Exception as error:
+            log.error("Reply worker iteration failed (%s)", type(error).__name__)
+            stop.wait(1)
+
+
+def create_app(settings: Settings | None = None, *, model=None, start_worker=True) -> FastAPI:
+    settings = settings or Settings.load()
+    engine, sessions = connect(settings.database_url)
+    gateway = model or Kimi(settings.base_url, settings.api_key, settings.model)
+    qq_client = QQClient(settings.qq_app_id, settings.qq_app_secret) if settings.qq_app_id else None
+    chat = ChatService(sessions, settings.qq_app_id)
+    replies = ReplyService(sessions, gateway, qq_client)
+
+    @asynccontextmanager
+    async def lifespan(app):
+        stop = Event()
+        threads = [Thread(target=worker, args=(replies, stop), name="fish-replies", daemon=True)]
+        if qq_client:
+            listener = QQListener(sessions, qq_client, chat, qq_message)
+            threads.append(Thread(target=listener.run, args=(stop,), name="fish-qq", daemon=True))
+        try:
+            with engine.connect() as conn:
+                if conn.scalar(text("SELECT version_num FROM alembic_version")) != "0003_monitor_sessions":
+                    raise RuntimeError("Run alembic upgrade head before starting the service")
+            if start_worker:
+                for thread in threads:
+                    thread.start()
+            yield
+        finally:
+            stop.set()
+            for thread in threads:
+                if thread.is_alive():
+                    await asyncio.to_thread(thread.join)
+            if qq_client:
+                qq_client.close()
+            gateway.close()
+            engine.dispose()
+
+    app = FastAPI(title="小肥鱼陪伴服务", lifespan=lifespan)
+    app.include_router(routes(chat, settings.ingest_token, settings.admin_token, MonitorSessions(sessions, settings.admin_token)))
+    return app

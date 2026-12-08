@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>小肥鱼 · 对话监控</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f5ef;--card:#fffef8;--ink:#182f28;--muted:#53665c;--line:#c9d3c8;--accent:#246b50;--tint:#e4f1e4;--error:#a1372b}
+@media(prefers-color-scheme:dark){:root{--bg:#19241e;--card:#202f28;--ink:#ecf1e7;--muted:#b0c0b1;--line:#43564a;--accent:#a4d6b2;--tint:#304c3b;--error:#ffb3a9}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Inter","PingFang SC",system-ui,sans-serif}
+header,main{width:min(1200px,94vw);margin:auto}header{display:flex;align-items:center;justify-content:space-between;padding:26px 0 18px;border-bottom:1px solid var(--line)}
+h1,h2,h3,p{margin:0}h1{font-size:1.55rem}h2{font-size:1.14rem}h3{font-size:1rem}small,time,.meta{font-size:.82rem;color:var(--muted)}
+button,input{font:inherit}button{cursor:pointer;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink);padding:5px 12px}
+button:disabled{cursor:default;opacity:.45}button:hover:enabled,button:focus-visible{border-color:var(--accent)}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+form{display:flex;gap:10px;align-items:end;flex-wrap:wrap}label{display:grid;gap:5px}input{background:var(--card);color:var(--ink);border:1px solid var(--line);padding:7px 12px;border-radius:7px}
+.remember{display:flex;align-items:center;gap:6px;align-self:center}.remember input{accent-color:var(--accent)}
+main{margin:22px auto}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;min-width:0}
+#login{width:fit-content}.grid{display:grid;grid-template-columns:minmax(220px,29%) 1fr;gap:16px;align-items:start}
+.bar{display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap}.room{display:block;width:100%;text-align:left;margin:5px 0;padding:10px;overflow-wrap:anywhere}.room[aria-pressed=true]{background:var(--tint);border-color:var(--accent)}
+#timeline{list-style:none;padding:0;margin:14px 0}.entry{border-top:1px solid var(--line);padding:12px 0}.entry p{white-space:pre-wrap;overflow-wrap:anywhere;margin:5px 0}.status{font-size:.8rem;color:var(--accent)}.failed,#error{color:var(--error)}
+#detail{margin-top:14px;border-top:2px solid var(--accent);padding-top:12px}#detail dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px}#detail dd{margin:0;overflow-wrap:anywhere}.pager{display:flex;gap:6px;align-items:center}.pager button{font-size:.8rem}
+.entry blockquote{margin:6px 0;padding:4px 10px;border-left:3px solid var(--line);color:var(--muted);font-size:.9rem;overflow-wrap:anywhere}.entry small{overflow-wrap:anywhere}
+[hidden]{display:none!important}@media(max-width:700px){.grid{grid-template-columns:1fr}header{padding-top:16px}.card{padding:13px}}
+</style></head>
+<body>
+<header><h1>小肥鱼 · 对话监控</h1><button id="logout" hidden>退出监控</button></header>
+<main>
+<form id="login" class="card" hidden><label>后台访问令牌<input type="password" autocomplete="off" id="key" required></label><label class="remember"><input type="checkbox" id="remember">保持登录 30 天</label><button>查看会话</button></form>
+<p id="error" role="alert"></p>
+<section class="grid" id="panel" hidden>
+<aside class="card"><div class="bar"><h2>会话</h2><small id="fresh"></small></div>
+<div class="bar"><select id="channel" aria-label="会话渠道"><option value="">全部渠道</option><option value="qq">QQ 官方机器人</option><option value="simulator">模拟渠道</option></select><small id="qqState"></small></div>
+<div id="rooms"></div>
+<div class="pager"><button id="olderRooms">上一页</button><button id="moreRooms">下一页</button></div></aside>
+<section class="card"><div class="bar"><div><small id="kind">消息时间线</small><h2 id="title">请选择会话</h2></div><div class="pager"><button id="prev">较早消息</button><button id="next">较新消息</button></div></div>
+<ol id="timeline"></ol><section id="detail" hidden><div class="bar"><h3>回复记录</h3><button id="closeDetail">收起</button></div><dl id="fields"></dl></section></section></section>
+</main>
+<script>
+"use strict";
+
+const el = id => document.getElementById(id);
+el("channel").value = new URLSearchParams(location.search).get("channel") === "qq" ? "qq" : "";
+const connectionStates = {ready: "已连接", connecting: "连接中", reconnecting: "重连中",
+  disabled: "未配置", starting: "启动中", stale: "心跳超时", stopped: "已停止"};
+const states = {
+  queued: "待生成", generating: "生成中", pending_delivery: "待投递", sending: "正在发送至 QQ",
+  qq_accepted: "QQ 已接受", delivery_unknown: "QQ 投递结果未知",
+  simulated_delivered: "已投递至模拟渠道", skipped: "无需回复", failed: "回复失败"
+};
+const reasons = {
+  direct_message: "收到私聊", mentioned: "群内被提及", reply_to_companion: "成员引用小肥鱼",
+  group_observed: "记录群内发言", self_echo: "机器人自身事件"
+};
+const requestedRoom = Number(new URLSearchParams(location.search).get("conversation"));
+const startingCursor = Number.isSafeInteger(requestedRoom) && requestedRoom > 0 ? requestedRoom - 1 : 0;
+const pageSize = 40;
+const time = value => new Date(value).toLocaleTimeString("zh-CN");
+
+let room = null, runId = null, pageOffset = null;
+let roomCursor = startingCursor, roomBack = startingCursor ? [0] : [];
+let revision = 0, timer = null;
+
+function node(tag, text, className) {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+
+async function query(path) {
+  const response = await fetch("/v1/admin/" + path, {credentials: "same-origin", cache: "no-store"});
+  if (!response.ok) {
+    const error = Error("读取失败 · HTTP " + response.status);
+    error.status = response.status;
+    throw error;
+  }
+  return response.json();
+}
+
+function selectRoom(nextRoom) {
+  room = nextRoom;
+  pageOffset = null;
+  runId = null;
+  refresh();
+}
+
+function showRooms(rooms) {
+  const buttons = rooms.map(r => {
+    const button = node("button", (r.channel === "qq" ? "QQ " : "") + (r.kind === "group" ? "群聊" : "私聊") + " · " + r.conversation_key, "room");
+    button.setAttribute("aria-pressed", r.id === room.id);
+    button.onclick = () => selectRoom(r);
+    return button;
+  });
+  if (!buttons.length) buttons.push(node("p", "暂无会话", "meta"));
+  el("rooms").replaceChildren(...buttons);
+  el("olderRooms").disabled = roomBack.length === 0;
+  el("moreRooms").disabled = rooms.length < 30;
+  el("moreRooms").onclick = () => {
+    roomBack.push(roomCursor);
+    roomCursor = rooms.at(-1).id;
+    selectRoom(null);
+  };
+}
+
+function entry(message, byId) {
+  const li = node("li", "", "entry");
+  const heading = node("div", "", "bar");
+  heading.append(node("strong", message.display_name), node("time", time(message.sent_at)));
+  const info = node("small", "#" + message.seq + " · " + message.sender_id);
+  const button = node("button", states[message.status] + " · #" + message.run_id, "status " + message.status);
+  button.onclick = () => { runId = message.run_id; refresh(); };
+  li.append(heading, info);
+  const ref = message.reply_to || message.quoted_ref;
+  if (ref) {
+    const original = byId.get(message.reply_to);
+    const excerpt = original ? original.display_name + " · " + original.text : message.quoted_text;
+    const label = message.role === "assistant" ? "回复 " : "引用 ";
+    const quote = node("blockquote", label + (excerpt ? excerpt.slice(0, 180) : ref));
+    quote.title = ref;
+    li.append(quote);
+  }
+  li.append(node("p", message.text), button);
+  return li;
+}
+
+function showDetail(run) {
+  const fields = [
+    ["回复编号", run.id], ["当前状态", states[run.status]], ["触发原因", reasons[run.reason] || run.reason]
+  ];
+  if (run.model) fields.push(["实际模型", run.model]);
+  if (run.usage) fields.push(["Token 用量", JSON.stringify(run.usage)]);
+  if (run.elapsed_ms != null) fields.push(["首个正文 / 总耗时", run.first_text_ms + " / " + run.elapsed_ms + " ms"]);
+  if (run.context_trace) fields.push(["上下文来源", run.context_trace.included.join("、")]);
+  if (run.error) fields.push(["错误", run.error]);
+  if (run.delivery) {
+    const d = run.delivery;
+    fields.push(["渠道", "QQ 官方机器人"], ["发送尝试", d.attempts], ["回复正文", d.body]);
+    if (d.trigger_id) fields.push(["QQ 入站消息 ID", d.trigger_id]);
+    if (d.http_status) fields.push(["QQ HTTP 状态", d.http_status]);
+    if (d.outbound_id) fields.push(["QQ 返回消息 ID", d.outbound_id]);
+    if (d.reference) fields.push(["QQ 引用索引", d.reference]);
+    if (d.trace_id) fields.push(["QQ 请求追踪 ID", d.trace_id]);
+  }
+  fields.push(["状态变化", run.transitions.map(e => time(e.at) + " " + states[e.status]).join(" → ")]);
+  el("fields").replaceChildren(...fields.flatMap(([key, value]) => [node("dt", key), node("dd", value)]));
+  el("detail").hidden = false;
+}
+
+function showTimeline(rows, offset, last) {
+  const byId = new Map(rows.map(m => [m.external_id, m]));
+  el("timeline").replaceChildren(...rows.map(m => entry(m, byId)));
+  el("prev").disabled = offset === 0;
+  el("next").disabled = offset >= last;
+  el("prev").onclick = () => { pageOffset = Math.max(0, offset - pageSize); runId = null; refresh(); };
+  el("next").onclick = () => { pageOffset = offset + pageSize >= last ? null : offset + pageSize; runId = null; refresh(); };
+}
+
+async function refresh() {
+  clearTimeout(timer);
+  const stamp = ++revision;
+  try {
+    const filter = el("channel").value;
+    const [rooms, connection] = await Promise.all([
+      query("conversations?limit=30&after=" + roomCursor + (filter ? "&channel=" + filter : "")),
+      query("channels/qq")
+    ]);
+    if (stamp !== revision) return;
+    el("qqState").textContent = "QQ " + (connectionStates[connection.state] || connection.state);
+    el("qqState").title = connection.error || "";
+    el("login").hidden = true;
+    el("logout").hidden = false;
+    el("panel").hidden = false;
+    el("error").textContent = "";
+    room = rooms.find(r => r.id === room?.id) || rooms[0] || null;
+    showRooms(rooms);
+    el("title").textContent = room?.conversation_key || "暂无消息";
+    el("kind").textContent = room ? (room.channel === "qq" ? "QQ 官方机器人 · " : "模拟渠道 · ") + (room.kind === "direct" ? "一对一" : "多人群聊") + " · #" + room.id : "消息时间线";
+
+    if (room) {
+      const last = Math.max(0, Math.floor((room.last_seq - 1) / pageSize) * pageSize);
+      const offset = pageOffset ?? last;
+      const rows = await query("conversations/" + room.id + "/messages?limit=" + pageSize + "&after=" + offset);
+      if (stamp !== revision) return;
+      showTimeline(rows, offset, last);
+    } else {
+      showTimeline([], 0, 0);
+    }
+    if (runId) {
+      const run = await query("runs/" + runId);
+      if (stamp !== revision) return;
+      showDetail(run);
+    } else {
+      el("detail").hidden = true;
+    }
+    el("fresh").textContent = "更新于 " + time(Date.now());
+  } catch (error) {
+    if (stamp !== revision) return;
+    if (error.status === 401) {
+      showLogin(el("panel").hidden ? "" : "登录已失效，请重新输入令牌。");
+    } else {
+      if (el("panel").hidden) el("login").hidden = false;
+      el("error").textContent = error.message;
+    }
+  } finally {
+    if (stamp === revision && !el("panel").hidden) timer = setTimeout(refresh, 3000);
+  }
+}
+
+function showLogin(message) {
+  revision++;
+  clearTimeout(timer);
+  room = runId = pageOffset = null;
+  roomCursor = startingCursor;
+  roomBack = startingCursor ? [0] : [];
+  for (const id of ["title", "kind", "rooms", "timeline", "fields", "fresh", "error", "qqState"]) el(id).replaceChildren();
+  for (const id of ["detail", "panel", "logout"]) el(id).hidden = true;
+  el("login").hidden = false;
+  el("error").textContent = message;
+  el("key").focus();
+}
+
+el("login").onsubmit = async event => {
+  event.preventDefault();
+  ++revision;
+  const button = el("login").querySelector("button");
+  button.disabled = true;
+  try {
+    const response = await fetch("/v1/admin/session", {
+      method: "POST", credentials: "same-origin", cache: "no-store",
+      headers: {"Content-Type": "application/json", Authorization: "Bearer " + el("key").value},
+      body: JSON.stringify({remember: el("remember").checked})
+    });
+    if (!response.ok) throw Error(response.status === 401 ? "令牌无效，请重新输入。" : "登录失败 · HTTP " + response.status);
+    el("key").value = "";
+    await refresh();
+  } catch (error) {
+    el("error").textContent = error.message;
+    el("key").focus();
+  } finally {
+    button.disabled = false;
+  }
+};
+el("logout").onclick = async () => {
+  ++revision;
+  clearTimeout(timer);
+  el("logout").disabled = true;
+  try {
+    const response = await fetch("/v1/admin/session", {method: "DELETE", credentials: "same-origin"});
+    if (!response.ok) throw Error("退出失败 · HTTP " + response.status);
+    el("remember").checked = false;
+    showLogin("");
+  } catch (error) {
+    el("error").textContent = error.message;
+    timer = setTimeout(refresh, 3000);
+  } finally {
+    el("logout").disabled = false;
+  }
+};
+el("channel").onchange = () => { roomBack = []; roomCursor = 0; selectRoom(null); };
+el("olderRooms").onclick = () => { roomCursor = roomBack.pop() || 0; selectRoom(null); };
+el("closeDetail").onclick = () => { runId = null; refresh(); };
+refresh();
+</script></body></html>
