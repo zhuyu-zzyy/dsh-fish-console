@@ -16,7 +16,7 @@
 
 | 文件 | 恢复用途 |
 |---|---|
-| `manifest.json` | 记录 UTC 时间、精确 Git 提交、回退提交、运行代码摘要、Alembic 修订、SQLite 版本和结构摘要、各表的行数与内容摘要、四类归档的 SHA-256 |
+| `manifest.json` | 记录 UTC 时间、精确 Git 提交、回退提交、运行代码摘要、Alembic 修订、SQLite 版本和结构摘要、各表的行数与内容摘要、各归档的 SHA-256 |
 | `source.tar.gz`、`fallback-source.tar.gz` | 当前 Git 树和上一个可运行的独立服务。密钥另行配置 |
 | `chat.pgdump` | PostgreSQL 定制格式备份。只读事务导出快照，表内容核对和 `pg_dump` 共用该快照 |
 | `memory.sqlite`、`questions.sqlite` | SQLite 在线备份，包含源库已提交的 WAL 数据。逐库核对完整性、实际表结构、每张存储表的记录。SQLite 内部 schema cookie 和应用的 `user_version` 分开记录 |
