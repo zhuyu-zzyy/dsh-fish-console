@@ -1,0 +1,116 @@
+# 小肥鱼陪伴聊天后端
+
+这是独立运行的 Python 服务。用户可以在 QQ 私聊小肥鱼、在群里 @ 它或引用它的发言。后端连接 QQ 官方机器人和配置的 Kimi K3 网关，PostgreSQL 保存收发记录及投递结果。浏览器中的 `/admin` 用于只读监控。开发时也可通过模拟渠道提交消息。
+
+## 启动
+
+**这台 Mac 的日常用法**：在 Finder 的项目根目录双击 [启动小肥鱼.command](../启动小肥鱼.command)。它会按需启动项目自带的 PostgreSQL，启动后端时自动执行数据库迁移，等服务就绪后在默认浏览器打开 QQ 监控。后端已运行时再次双击会直接复用。关闭启动器窗口后，后端继续运行，启动日志在 `.runtime/backend.log`。
+
+需要 Python 3.11+ 和 PostgreSQL。以下命令从本目录运行。数据库使用普通应用账号，建表前需要为该账号授予目标数据库 schema 的建表权限。
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -e '.[test]'
+cp -n .env.example .env
+```
+
+使用 uv 时，`uv sync --locked --extra test` 可以按仓库的锁文件创建同一套依赖。
+
+在 `.env` 中填写以下设置。新建数据库可以使用 `createdb fish_companion`。已配置的本机实例会从私有的 `.runtime/local.env` 读取数据库和管理令牌，保留已有的 `.env` 即可。
+
+| 设置 | 用途 |
+|---|---|
+| `FISH_DATABASE_URL` | SQLAlchemy PostgreSQL 连接串，例如 `postgresql+psycopg://localhost/fish_companion` |
+| `FISH_INGEST_TOKEN` | 模拟渠道的写入令牌 |
+| `FISH_ADMIN_TOKEN` | 监控页面和管理 API 的只读令牌 |
+| `LLM_API_BASE` | 网关 API 根地址，当前为 `https://llm-gateway.lingjing-os.cn/v1/` |
+| `LLM_API_KEY` | 该网关签发的密钥 |
+| `QQ_APP_ID` | QQ 开放平台上机器人的 AppID |
+| `QQ_APP_SECRET` | 与该 AppID 配对的 AppSecret。两项均填好后，服务启动时自动连接 QQ。 |
+
+两个本机令牌需分别生成，每个至少 20 个字符。运行两次 `python3 -c 'import secrets; print(secrets.token_urlsafe(32))'` 即可。进程环境优先于 `.env`，其次读取开发实例的 `.runtime/local.env`。这些本机文件均已加入 Git 忽略规则。
+
+```sh
+.venv/bin/alembic upgrade head
+.venv/bin/uvicorn app.bootstrap:create_app --factory --host 127.0.0.1 --port 18764 --no-access-log
+```
+
+打开 [会话监控](http://127.0.0.1:18764/admin)，首次输入 `FISH_ADMIN_TOKEN`。勾选「保持登录 30 天」后，同一浏览器使用同一地址时可直接查看，登录状态跨后端重启保留。未勾选时使用浏览器会话 Cookie，服务端最长保留 12 小时。「退出监控」、会话到期或更换后台令牌后需重新登录。浏览器使用独立的 HttpOnly Cookie，数据库保存会话摘要和到期时间。
+
+选择会话可看发言人、引用、正文和发送状态。点击一条消息的状态可看触发原因、模型名、上下文来源 ID、token 用量、首个可见正文耗时和状态变化。管理页每 3 秒刷新一次。服务进程内的 worker 随 API 一起启动。
+
+当前开发实例的 PostgreSQL 使用项目私有套接字。电脑重启后，如果 `pg_ctl -D .runtime/pgdata status` 显示库已停止，可从本目录运行以下命令，再按上面的方式启动 API。
+
+```sh
+pg_ctl -D .runtime/pgdata -l .runtime/postgres.log -o "-k '$PWD/.runtime/socket' -c listen_addresses='' -p 18765" -w start
+```
+
+## QQ 官方机器人沙箱
+
+1. 在 QQ 开放平台的机器人应用中配置单聊、群聊使用场景。在沙箱配置中加入测试 QQ 和测试群，用测试 QQ 添加机器人，并将机器人加入该群。
+2. 将同一应用的 AppID 和 AppSecret 填入上表对应的环境变量，启动或重启服务。后端主动建立 WebSocket 长连接，订阅群聊和 C2C 消息。此配置可直接在本机运行，无需提供公网回调地址。[官方鉴权说明](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/access-token.html) · [官方 WebSocket 说明](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/event-emit/websocket.html)
+3. 打开 [QQ 对话监控](http://127.0.0.1:18764/admin?channel=qq)，输入 `FISH_ADMIN_TOKEN`，确认显示「QQ 已连接」。从测试 QQ 发私聊，再在群内通过成员选择器 @ 小肥鱼。测试引用时，对小肥鱼刚发的群消息使用 QQ 客户端的「回复」操作，保留引用卡片。QQ 推送引用事件后，后台可将引用指向同群的原消息。[单聊事件](https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/c2c_message_create.html) · [群聊 @ 事件](https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_at_message_create.html)
+4. 如果需要后台看到群内普通发言，需在平台开通「接收所有消息」能力。群里单独引用、没有 @ 时，能否被后台看到取决于 QQ 是否推送该事件。只有 @ 事件可用时，使用原生引用并在同条消息里 @ 小肥鱼。[普通群消息事件](https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_message_create.html)
+
+在时间线点击消息旁的状态，可以核对生成正文、实际模型、发送次数、QQ HTTP 状态、QQ 返回的消息 ID 和引用索引。「QQ 已接受」表示 QQ 已返回成功回执和消息 ID。客户端是否展示或已读需在 QQ 内确认。明确拒绝记为「回复失败」，请求发出后回执丢失会记为「QQ 投递结果未知」，以免重复发到群里。模拟渠道另用 `simulated_delivered` 表示已写入其时间线。[单聊发送](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_users_user_openid_messages.post.html) · [群聊发送与引用](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_messages.post.html)
+
+## 通过模拟渠道验证 Kimi K3
+
+服务启动后在本目录另开终端运行以下命令。每次会新建两个测试会话，发送五条合成用户消息，正常情况下产生四次真实模型回复。
+
+```sh
+.venv/bin/python scripts/smoke_kimi.py
+```
+
+脚本检查私聊追问、群内两位成员的发言归属、群内引用小鱼后继续提问、重复入站、私聊隔离、实际模型名、token 用量和模拟渠道回执。每次都输出会话与回复编号，可以立即在后台核对。模型通过 OpenAI 兼容的 `POST /chat/completions` 调用，固定请求 `kimi-k3` 及 `reasoning_effort=low`。只保存最终正文和运行元数据。
+
+## 接口
+
+| 接口 | 调用方式 |
+|---|---|
+| `POST /v1/simulator/messages` | 渠道 Bearer 令牌。返回 HTTP 202、会话 ID、消息 ID、回复运行 ID 和当时的状态。相同事件重推复用原运行，内容冲突返回 409。 |
+| `POST /v1/admin/session` | 使用管理 Bearer 令牌登录，JSON 字段 `remember` 控制是否保持 30 天。返回 204 并设置限管理接口使用的 Cookie。 |
+| `DELETE /v1/admin/session` | 撤销当前浏览器的会话并清除 Cookie，返回 204。 |
+| `GET /v1/admin/channels/qq` | 管理 Bearer 令牌。显示 QQ 连接状态、最近事件、更新时间及连接错误。 |
+| `GET /v1/admin/conversations` | 管理 Bearer 令牌。按会话 ID 游标分页，支持 `after`、`limit` 和渠道筛选 `channel=qq` 或 `channel=simulator`。 |
+| `GET /v1/admin/conversations/{id}/messages` | 管理 Bearer 令牌。按房间消息序号分页，返回正文、作者、引用、回复运行及当前状态。 |
+| `GET /v1/admin/runs/{id}` | 管理 Bearer 令牌。返回模型执行、上下文选择、失败原因和状态变化。`delivery` 包含 QQ 发送正文及实际回执。 |
+| `GET /v1/admin/events` | 管理 Bearer 令牌。SSE 事件名为 `reply.status`。断线时以 `Last-Event-ID` 恢复，也可用 `after` 指定起点。 |
+| `GET /health` | 服务存活状态。完整接口模型见 [OpenAPI](http://127.0.0.1:18764/docs)。 |
+
+以下输入表示阿岚在群里提及小肥鱼，同时引用了林禾的消息。
+
+```json
+{
+  "bot_id": "fish",
+  "kind": "group",
+  "conversation_key": "weekend",
+  "message_id": "group-message-2",
+  "sender_id": "lan",
+  "display_name": "阿岚",
+  "text": "我带了雪梨。刚才林禾说她带了什么？",
+  "mentions": ["fish"],
+  "reply_to": "group-message-1"
+}
+```
+
+私聊使用 `kind=direct`，一个私聊房间只绑定一位用户。群聊按平台身份字段和本房间内的引用决定是否回复。收到的普通群消息会入库，状态为 `skipped`。渠道、私聊、群聊和机器人账号分别划定会话范围。
+
+## 分层和恢复
+
+`api` 适配 HTTP 和 QQ 入站事件，`service` 编排入站、生成和投递，`domain` 判定应答条件，`crud` 负责数据库事务内的数据访问，`stores` 封装模型网关、QQ 长连接及发送接口。`models` 保存 ORM 映射，`schemas` 定义契约，`enums` 定义状态。`core` 提供配置与连接，`utils` 提供通用函数，`skills` 定义陪伴角色。`bootstrap.py` 装配这些实现。
+
+`context_engine` 接收本轮输入快照，检查会话、受众、消息截止序号和材料版本，优先选取触发消息、引用链及最近发言，输出模型消息和可审查的选择记录。五类来源分别为历史、记忆、任务、知识和工具。本期历史来自真实入站消息，其余来源可以读取独立库中作用域内的有效记录。旧记忆导入和自动提取属于后续阶段。私聊和群聊分别使用 4096、8192 的输入预算，接近上限时尝试网关估算，网关未提供此接口时使用本地保守计数。
+
+入站消息和回复任务原子提交。每个房间按触发顺序处理，不同房间可由不同 worker 并行领取。生成期间不占用数据库事务。成功生成的正文与待投递记录一起提交，模拟投递和时间线写入属于另一个原子事务。worker 中断后，未完成的生成租约可被接管。网络中断可能产生额外模型调用，最终回复在本地时间线只写一次。可重试失败最多尝试三次，管理接口保留终态与错误代码。
+
+同一 AppID 只持有一个 QQ 网关连接。事件和恢复游标一起提交，重放事件按房间及 QQ 消息标识去重。每次被动回复使用触发消息 ID 和固定的 `msg_seq`。发送期间不持有数据库事务，QQ 回执和最终消息在同一事务入库。可确认尚未发出的暂时故障复用已生成的正文重试。
+
+## 回归验证
+
+```sh
+.venv/bin/python -m app.context_engine.evaluation.runner
+.venv/bin/python -m pytest -q
+```
+
+数据库回归使用单独的 `FISH_TEST_DATABASE_URL`。测试会在该库创建并清理随机命名的 schema，覆盖并发、旧租约回收、进程间交接、重试、访问权限和跨会话隔离。未配置测试库时，pytest 会明确列出跳过的数据库用例。离线上下文评估与上面的真实 Kimi 联调可分别执行。

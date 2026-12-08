@@ -1,0 +1,104 @@
+import asyncio
+import json
+import secrets
+from pathlib import Path
+from typing import Literal
+
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request, Response
+from fastapi.responses import FileResponse, StreamingResponse
+from starlette.concurrency import run_in_threadpool
+
+from app.domain.conversation import MessageConflict
+from app.schemas.chat import InboundMessage, MessageView, Receipt, RoomView, RunView
+from app.service.monitor_sessions import MonitorSessions, REMEMBER_SECONDS
+
+
+COOKIE_NAME = "fish_monitor_session"
+ADMIN_PATH = "/v1/admin"
+
+
+def bearer(expected: str, browser_sessions: MonitorSessions | None = None):
+    def check(request: Request, authorization: str = Header(default="")):
+        if not authorization and browser_sessions and browser_sessions.active(request.cookies.get(COOKIE_NAME)):
+            return
+        scheme, _, token = authorization.partition(" ")
+        if scheme.lower() != "bearer" or not secrets.compare_digest(token.encode(), expected.encode()):
+            raise HTTPException(401, "invalid_token", headers={"WWW-Authenticate": "Bearer"})
+    return check
+
+
+def routes(chat, ingest_token: str, admin_token: str, browser_sessions: MonitorSessions):
+    router = APIRouter()
+    admin = APIRouter(prefix=ADMIN_PATH, dependencies=[Depends(bearer(admin_token, browser_sessions))])
+
+    @router.get("/health")
+    def health():
+        return {"status": "ok"}
+
+    @router.get("/admin", include_in_schema=False)
+    def dashboard():
+        return FileResponse(Path(__file__).with_name("monitor.html"), headers={"Cache-Control": "no-store"})
+
+    @router.post(ADMIN_PATH + "/session", dependencies=[Depends(bearer(admin_token))], status_code=204)
+    def login(request: Request, remember: bool = Body(embed=True)):
+        value = browser_sessions.issue(remember, request.cookies.get(COOKIE_NAME))
+        response = Response(status_code=204, headers={"Cache-Control": "no-store"})
+        response.set_cookie(COOKIE_NAME, value, max_age=REMEMBER_SECONDS if remember else None,
+                            path=ADMIN_PATH, httponly=True, samesite="strict", secure=request.url.scheme == "https")
+        return response
+
+    @router.delete(ADMIN_PATH + "/session", status_code=204)
+    def logout(request: Request):
+        browser_sessions.revoke(request.cookies.get(COOKIE_NAME))
+        response = Response(status_code=204, headers={"Cache-Control": "no-store"})
+        response.delete_cookie(COOKIE_NAME, path=ADMIN_PATH, httponly=True, samesite="strict",
+                               secure=request.url.scheme == "https")
+        return response
+
+    @router.post("/v1/simulator/messages", response_model=Receipt, status_code=202, dependencies=[Depends(bearer(ingest_token))])
+    def receive(event: InboundMessage):
+        try:
+            return chat.receive(event)
+        except MessageConflict as error:
+            raise HTTPException(409, str(error)) from error
+
+    @admin.get("/conversations", response_model=list[RoomView])
+    def conversations(after: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=200),
+                      channel: Literal["qq", "simulator"] | None = None):
+        return chat.rooms(after, limit, channel)
+
+    @admin.get("/channels/qq")
+    def qq_status():
+        return chat.qq_status()
+
+    @admin.get("/conversations/{room_id}/messages", response_model=list[MessageView])
+    def messages(room_id: int, after: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=200)):
+        rows = chat.messages(room_id, after, limit)
+        if rows is None:
+            raise HTTPException(404, "conversation_not_found")
+        return rows
+
+    @admin.get("/runs/{run_id}", response_model=RunView)
+    def run_detail(run_id: int):
+        value = chat.run(run_id)
+        if value is None:
+            raise HTTPException(404, "run_not_found")
+        return value
+
+    @router.get(ADMIN_PATH + "/events", dependencies=[Depends(bearer(admin_token))])
+    async def stream(request: Request, after: int = Query(0, ge=0),
+                     last_event_id: int | None = Header(None, ge=0, alias="Last-Event-ID")):
+        async def feed():
+            cursor = last_event_id if last_event_id is not None else after
+            while not await request.is_disconnected():
+                rows = await run_in_threadpool(chat.events, cursor)
+                for row in rows:
+                    cursor = row["id"]
+                    yield f"id: {cursor}\nevent: reply.status\ndata: {json.dumps(row)}\n\n"
+                if not rows:
+                    yield ": keep-alive\n\n"
+                    await asyncio.sleep(1)
+        return StreamingResponse(feed(), media_type="text/event-stream", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+    router.include_router(admin)
+    return router
