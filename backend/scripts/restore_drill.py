@@ -34,6 +34,7 @@ def private_profile(work):
 (allow network* (subpath {path}))
 (allow network-inbound (local unix-socket))
 (deny file-read* (subpath {home}) (subpath "/Applications/DeepSeek Harness.app"))
+(allow file-read-metadata (literal {home}))
 (allow file-read* (subpath {python}))
 (deny file-write*)
 (allow file-write* (subpath {path}) (literal "/dev/null") (literal "/dev/tty"))
@@ -142,10 +143,10 @@ def check_api(client, expected, env):
 
 def inside(work):
     # Only the parent can read the originals. Verify the kernel boundary before starting any server or worker.
-    for host in ("127.0.0.1", "192.0.2.1"):
+    for endpoint in (("127.0.0.1", 18764), ("192.0.2.1", 443)):
         with socket.socket() as probe:
             probe.settimeout(2)
-            require(probe.connect_ex((host, 443)) in {errno.EPERM, errno.EACCES}, "IP networking is not blocked")
+            require(probe.connect_ex(endpoint) in {errno.EPERM, errno.EACCES}, "IP networking is not blocked")
     for original in json.loads(os.environ["FISH_DRILL_DENIED_PATHS"]):
         try:
             os.stat(original)
