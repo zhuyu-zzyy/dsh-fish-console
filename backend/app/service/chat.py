@@ -2,6 +2,8 @@ from sqlalchemy import select
 
 from app.crud import identity, jobs, timeline, monitor, qq
 from app.service.agent_settings import finish_pairing
+from app.service.preference_memory import extract
+from app.service.companion_intake import on_owner_message
 from app.domain.conversation import MessageConflict, reply_decision
 from app.enums.chat import RunStatus
 from app.models.chat import ReplyRun, Room
@@ -34,27 +36,32 @@ class ChatService:
             return self._append(db, room, event, quoted, digest, control_request=reserved)
 
     def submit_task(self, task):
-        # This is a local operator instruction, with its own principal and zero QQ owner privileges.
         with self.sessions.begin() as db:
-            agent = identity.agent(db)
-            home = db.get_one(Workspace, agent.home_workspace_id)
-            if not home.enabled or not agent.enabled:
-                raise MessageConflict("companion_workspace_inactive")
-            room = db.get_one(Room, home.home_room_id, with_for_update=True)
-            event = InboundMessage(
-                bot_id=room.bot_id, kind="direct", conversation_key=room.conversation_key,
-                message_id="task/" + task.request_id, sender_id="settings-operator",
-                display_name="本机任务", text=task.instruction,
-            )
-            digest = timeline.fingerprint(event)
-            previous = timeline.repeated(db, room, event, digest)
-            if previous:
-                if db.get_one(RuntimeTask, previous.run_id).required_tool != task.required_tool:
-                    raise MessageConflict("task_requirement_conflict")
-                return previous
-            receipt = self._append(db, room, event, None, digest)
-            db.get_one(RuntimeTask, receipt.run_id).required_tool = task.required_tool
-            return receipt
+            return self.submit_task_in(db, task)
+
+    def submit_task_in(self,db,task,*,proactive=False):
+        agent = identity.agent(db)
+        home = db.get_one(Workspace, agent.home_workspace_id)
+        if not home.enabled or not agent.enabled:
+            raise MessageConflict("companion_workspace_inactive")
+        room = db.get_one(Room, home.home_room_id, with_for_update=True)
+        event = InboundMessage(
+            bot_id=room.bot_id, kind="direct", conversation_key=room.conversation_key,
+            message_id=("outreach/" if proactive else "task/") + task.request_id,
+            sender_id="companion-scheduler" if proactive else "settings-operator",
+            display_name="本机任务", text=task.instruction,
+        )
+        digest = timeline.fingerprint(event)
+        previous = timeline.repeated(db, room, event, digest)
+        if previous:
+            if db.get_one(RuntimeTask, previous.run_id).required_tool != task.required_tool:
+                raise MessageConflict("task_requirement_conflict")
+            return previous
+        receipt = self._append(db, room, event, None, digest)
+        if proactive:
+            db.get_one(ReplyRun,receipt.run_id).reason="proactive"
+        db.get_one(RuntimeTask, receipt.run_id).required_tool = task.required_tool
+        return receipt
 
     def receive_qq(self, db, event: QQMessage):
         binding = "绑定小鱼 " in event.text
@@ -106,6 +113,10 @@ class ChatService:
         audit = identity.identify(db, room, run, event, official)
         if pairing:
             finish_pairing(db, pairing[0], audit, room.bot_id, pairing[1])
+        if official and not control_request:
+            extract(db, audit, msg)
+            if audit.owner_match:
+                on_owner_message(db,audit,msg)
         jobs.transition(db, run, status)
         return Receipt(conversation_id=room.id, message_id=msg.id, run_id=run.id, status=status)
 

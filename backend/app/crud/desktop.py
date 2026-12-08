@@ -65,7 +65,7 @@ def latest(db):
 
 def permitted_run(db, run_id, ctx):
     run = db.get(ReplyRun, run_id)
-    if not run or run.room_id != ctx["selected_room"] or run.reason == "owner_binding":
+    if not run or run.room_id != ctx["selected_room"] or run.reason in {"owner_binding","proactive"}:
         return False
     audit, _, denied = identity.authorize(db, run)
     return not denied and (
@@ -76,6 +76,10 @@ def permitted_run(db, run_id, ctx):
             and audit.audience == "owner_direct"
         )
     )
+
+
+def proactive_text(db,run_id):
+    return db.get_one(Outbox,run_id).text
 
 
 def delivered_text(db, run_id, room_id):

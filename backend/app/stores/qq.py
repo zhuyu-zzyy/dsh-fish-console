@@ -109,6 +109,15 @@ class QQClient:
         if delivery.reference:
             payload["message_reference"] = {"message_id": delivery.reference}
         data, trace, status = self._request(f"/v2/{target_type}/{quote(delivery.target, safe='')}/messages", payload)
+        return self._receipt(data,trace,status)
+
+    def send_proactive(self,target,text):
+        # Official proactive C2C text. A passive message ID or event ID would have different semantics.
+        data,trace,status=self._request(f"/v2/users/{quote(target,safe='')}/messages",{"content":text,"msg_type":0})
+        return self._receipt(data,trace,status)
+
+    @staticmethod
+    def _receipt(data,trace,status):
         message_id = data.get("id")
         if status == 202 or not isinstance(message_id, str) or not message_id:
             raise QQError("qq_send_unconfirmed", status=status, trace=trace, uncertain=True)
