@@ -1,0 +1,8 @@
+{
+  "name": "fish-reviewed-executor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "plugin.mjs",
+  "engines": {"dsh": "0.2.2-rc.5"}
+}

@@ -56,11 +56,12 @@ def assert_active(task):
 
 
 class AgentRuntime:
-    def __init__(self, sessions, model, qq_client=None, *, limits=None, registry=None):
+    def __init__(self, sessions, model, qq_client=None, *, limits=None, registry=None, delegations=None):
         self.sessions, self.model, self.qq_client = sessions, model, qq_client
         self.limits = limits or Limits()
         self.registry = registry or ToolRegistry()
-        self.executor = ToolExecutor()
+        self.delegations = delegations
+        self.executor = ToolExecutor(delegations)
 
     def authorized(self, db, run):
         audit, version, denied = identity.authorize(db, run)
@@ -111,7 +112,7 @@ class AgentRuntime:
                 if call.state in {"pending", "running"}:
                     definition = self.registry.entries.get(call.name)
                     if call.state == "running" and (
-                        not definition or definition.idempotency != "pure" or definition.version != call.version
+                        not definition or definition.idempotency not in {"pure", "lookup_only"} or definition.version != call.version
                     ):
                         raise StopRun("tool_outcome_unknown")
                     call.attempts += 1
@@ -153,7 +154,12 @@ class AgentRuntime:
     def scope(self, db, audit):
         session = db.get_one(AgentSession, audit.room_id)
         return ToolContext(
-            audit.audience, audit.owner_match, session.workspace_id, audit.role_id, audit.role_version
+            audit.audience,
+            audit.owner_match,
+            session.workspace_id,
+            audit.role_id,
+            audit.role_version,
+            self.delegations.allowed(db, audit) if self.delegations else frozenset(),
         )
 
     def history(self, calls, scope):
@@ -244,6 +250,14 @@ class AgentRuntime:
             else []
         )
         calls = runtime.calls(db, run_id)
+        if self.delegations:
+            external = [
+                call
+                for call in calls
+                if call.name == self.delegations.tool.name and call.result and call.result.get("ok")
+            ]
+            if external and not self.delegations.validate_feedback(db, external):
+                raise StopRun("tool_authorization_changed")
         required = db.get_one(RuntimeTask, run_id).required_tool
         if required:
             definition = self.registry.entries.get(required)
@@ -379,7 +393,7 @@ class AgentRuntime:
             definition = self.registry.entries.get(call.name)
             if definition and definition.version != call.version:
                 raise StopRun("tool_version_changed")
-            result = self.executor.execute(definition, call.arguments, self.scope(db, audit), control)
+            result = self.executor.execute(definition, call.arguments, self.scope(db, audit), control,call_id=call_id)
             assert_active(runtime.locked_task(db, run_id))
             call.state, call.result = "done", result
             call.error = None if result["ok"] else result["error"]["type"]
@@ -401,6 +415,14 @@ class AgentRuntime:
             if not run:
                 return
             self.fail_locked(db, run, code, retryable)
+        if self.delegations and code in {
+            "cancelled",
+            "runtime_timeout",
+            "binding_changed",
+            "agent_or_role_inactive",
+            "role_changed",
+        }:
+            self.delegations.settle_interrupted(run_id,code)
 
     def fail_locked(self, db, run, code, retryable):
         run_id = run.id

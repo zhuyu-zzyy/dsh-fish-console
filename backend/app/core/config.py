@@ -31,6 +31,7 @@ class Settings:
     qq_app_id: str = ""
     qq_app_secret: str = field(default="", repr=False)
     settings_token: str = field(default="", repr=False)
+    dsh_directory: Path = ROOT / ".runtime" / "dsh-executor"
 
     def __post_init__(self):
         if self.settings_token and (len(self.settings_token) < 24 or self.settings_token in (self.admin_token, self.ingest_token)):
@@ -59,4 +60,4 @@ class Settings:
                 raise ValueError("Settings token file must be private (0600)")
             settings_token = key_file.read_text().strip()
         return cls(database_url(values), ingest, admin, key, base, qq_app_id=app_id, qq_app_secret=secret,
-                   settings_token=settings_token)
+                   settings_token=settings_token, dsh_directory=Path(values.get("FISH_DSH_DIRECTORY") or cls.dsh_directory))

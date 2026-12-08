@@ -3,7 +3,7 @@ from sqlalchemy import create_engine
 
 from app.core.config import configuration, database_url
 from app.models.identity import Base
-from app.models import runtime  # register the runtime tables in the same metadata
+from app.models import delegation, runtime  # register all runtime tables in the shared metadata
 
 
 def run(conn):

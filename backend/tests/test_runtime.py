@@ -536,8 +536,6 @@ def test_migration_refuses_partial_run_and_restores_cancelled_checkpoint(databas
     from app.core.config import ROOT
 
     settings, db = database
-    r = ChatService(db).receive(event())
-    reserve(db, r, ReplyService(db, Sequence()))
     cfg = Config(str(ROOT / "alembic.ini"))
 
     def migrate(target, method):
@@ -545,6 +543,10 @@ def test_migration_refuses_partial_run_and_restores_cancelled_checkpoint(databas
             cfg.attributes["connection"] = tx.connection()
             method(cfg, target)
 
+    # Exercise the phase 2 migration's own guard, independently of later revisions.
+    migrate("0005_agent_runtime", command.downgrade)
+    r = ChatService(db).receive(event())
+    reserve(db,r,ReplyService(db,Sequence()))
     with pytest.raises(RuntimeError, match="Drain or cancel"):
         migrate("0004_agent_identity", command.downgrade)
     with db.begin() as tx:

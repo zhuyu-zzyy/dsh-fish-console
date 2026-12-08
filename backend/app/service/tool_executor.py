@@ -30,7 +30,10 @@ def invoke(tool, arguments, scope, sender):
 
 
 class ToolExecutor:
-    def execute(self, tool, raw, scope, control):
+    def __init__(self, delegations=None):
+        self.delegations = delegations
+
+    def execute(self, tool, raw, scope, control, *, call_id=None):
         control.check()
         if tool is None:
             return failure("unknown_tool")
@@ -38,12 +41,16 @@ class ToolExecutor:
             return failure("tool_disabled")
         if not tool.allowed(scope):
             return failure("permission_denied")
-        if tool.risk != "read_only" or tool.idempotency != "pure":
+        if tool.risk != "read_only" or tool.idempotency not in {"pure","lookup_only"}:
             return failure("unsupported_effect")
         try:
             arguments = tool.inputs.model_validate_json(raw, strict=True)
         except (ValueError, TypeError):
             return failure("invalid_arguments")
+        if tool.idempotency == "lookup_only":
+            if not self.delegations:
+                return failure("external_tools_disabled")
+            return self.delegations.execute(tool,scope,control,call_id)
         process_context = get_context("spawn")
         receiver, sender = process_context.Pipe(duplex=False)
         child = process_context.Process(target=invoke, args=(tool, arguments, scope, sender), daemon=True)
