@@ -77,7 +77,7 @@ async function load(){const prior=el("roleId").value;data=await api();const a=da
  const opts=data.roles.map(r=>[r.id,r.content.label]);options("agentRole",opts,a.role_id);options("roleId",opts,prior||a.role_id);role();binding(data);
  el("room").textContent="工作区 "+data.home.id+" · 固定会话 #"+data.home.session_id;el("homeName").value=data.home.name;el("homeEnabled").checked=data.home.enabled;
  await Promise.all([loadDsh(false),loadPet()]);
- const h=await fetch("/health",{cache:"no-store"}).then(r=>r.json());el("serviceBuild").textContent="服务构建 "+h.build.slice(0,12)+" · 数据库 "+h.schema_revision}
+ const h=await fetch("/health",{cache:"no-store"}).then(r=>r.json());el("serviceBuild").textContent="小肥鱼 v"+h.version+" · "+h.build.slice(0,12)+" · 数据库 "+h.schema_revision}
 let pet;
 const tabs=[["agentForm","roleForm","binding"],["homeForm"],["dshHeading"],["petPane"],["memPane"],["outreachPane"],["screenPane"]];
 function tab(index){

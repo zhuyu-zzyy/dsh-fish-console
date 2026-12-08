@@ -29,17 +29,31 @@ def bearer(expected: str, browser_sessions: MonitorSessions | None = None):
     return check
 
 
-def routes(chat, ingest_token: str, admin_token: str, browser_sessions: MonitorSessions):
+def routes(chat, ingest_token: str, admin_token: str, browser_sessions: MonitorSessions, settings_token: str):
     router = APIRouter()
-    admin = APIRouter(prefix=ADMIN_PATH, dependencies=[Depends(bearer(admin_token, browser_sessions))])
+
+    def no_cache(response: Response):
+        response.headers["Cache-Control"] = "no-store"
+
+    def private_view(token: str = Header(default="", alias="X-Fish-Settings-Token")):
+        if not token:
+            return False
+        if not settings_token or not secrets.compare_digest(token.encode(), settings_token.encode()):
+            raise HTTPException(403, "private_view_not_authorized")
+        return True
+
+    admin = APIRouter(prefix=ADMIN_PATH, dependencies=[Depends(bearer(admin_token, browser_sessions)), Depends(no_cache)])
 
     @router.get("/health")
     def health(request: Request):
-        return {"status": "ok", "build": request.app.state.build, "schema_revision": request.app.state.schema_revision}
+        return {"status": "ok", "version": request.app.version, "build": request.app.state.build,
+                "schema_revision": request.app.state.schema_revision}
 
     @router.get("/admin", include_in_schema=False)
     def dashboard():
-        return FileResponse(Path(__file__).with_name("monitor.html"), headers={"Cache-Control": "no-store"})
+        return FileResponse(Path(__file__).with_name("monitor.html"), headers={
+            "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY"
+        })
 
     @router.post(ADMIN_PATH + "/session", dependencies=[Depends(bearer(admin_token))], status_code=204)
     def login(request: Request, remember: bool = Body(embed=True)):
@@ -66,23 +80,24 @@ def routes(chat, ingest_token: str, admin_token: str, browser_sessions: MonitorS
 
     @admin.get("/conversations", response_model=list[RoomView])
     def conversations(after: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=200),
-                      channel: Literal["qq", "simulator"] | None = None):
-        return chat.rooms(after, limit, channel)
+                      channel: Literal["qq", "simulator"] | None = None, private: bool = Depends(private_view)):
+        return chat.rooms(after, limit, channel, private_content=private)
 
     @admin.get("/channels/qq")
     def qq_status():
         return chat.qq_status()
 
     @admin.get("/conversations/{room_id}/messages", response_model=list[MessageView])
-    def messages(room_id: int, after: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=200)):
-        rows = chat.messages(room_id, after, limit)
+    def messages(room_id: int, after: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=200),
+                 private: bool = Depends(private_view)):
+        rows = chat.messages(room_id, after, limit, private_content=private)
         if rows is None:
             raise HTTPException(404, "conversation_not_found")
         return rows
 
     @admin.get("/runs/{run_id}", response_model=RunView)
-    def run_detail(run_id: int):
-        value = chat.run(run_id)
+    def run_detail(run_id: int, private: bool = Depends(private_view)):
+        value = chat.run(run_id, private_content=private)
         if value is None:
             raise HTTPException(404, "run_not_found")
         return value

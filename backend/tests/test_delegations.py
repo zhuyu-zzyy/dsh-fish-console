@@ -12,6 +12,7 @@ from app.core.config import ROOT
 from app.crud import delegations as records, runtime
 from app.models.delegation import Delegation
 from app.schemas.delegation import ExternalToolError, GrantEdit
+from app.schemas.identity import Revision
 from app.schemas.runtime import ToolCall
 from app.service.agent_runtime import Control
 from app.service.agent_settings import AgentSettings
@@ -160,6 +161,22 @@ def test_failure_degrades_and_submission_is_not_repeated(database, mode, error, 
         assert worker.step() and worker.step() and chat.run(later.run_id).status == "qq_accepted"
     finally:
         api.close()
+
+
+def test_owner_replacement_revokes_external_grant(database):
+    _, db = database
+    adapter = Gateway()
+    chat, service, _ = setup(db, adapter)
+    settings = AgentSettings(db, "app")
+    current = lambda: Revision(revision=settings.state()["agent"]["revision"])
+    before = service.settings()
+    settings.update("unbind", current())
+    after = service.settings()
+    assert not after["enabled"] and after["revision"] == before["revision"] + 1
+    ticket = settings.pairing(current())
+    qq(chat, "C2C_MESSAGE_CREATE", "second-proof", "replacement-owner", ticket["command"])
+    assert settings.state()["owner_bound"] and not service.settings(probe=True)["enabled"]
+    assert not adapter.probes
 
 
 @pytest.mark.parametrize("reason", ["cancel", "disable"])

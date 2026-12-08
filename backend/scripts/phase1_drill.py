@@ -18,30 +18,8 @@ import psycopg
 
 from app.core.config import ROOT
 from backup_baseline import PG_ARCHIVE, checksum, pg_bin, require, run_evidence
+from release_source import package
 from restore_drill import check_api, pg_url, prepare, private_profile, server
-
-
-from app.core.desktop_assets import desktop_files
-from app.core.memory_assets import codec_files
-
-
-def source_files():
-    yield from desktop_files()
-    yield from codec_files()
-    for name in ("alembic.ini", "pyproject.toml", "uv.lock", "README.md"):
-        yield ROOT / name
-    for name in ("plugin.mjs", "package.json"):
-        yield ROOT / "integrations/dsh" / name
-    for folder in ("app", "migrations", "scripts", "tests"):
-        yield from sorted(p for p in (ROOT / folder).rglob("*") if p.is_file() and p.suffix in {".py",".html",".mako",".js"})
-
-
-def package(path):
-    with tarfile.open(path, "x:gz") as archive:
-        for source in source_files():
-            require(not source.is_symlink(), "Unexpected source symlink")
-            archive.add(source, arcname=str(source.relative_to(ROOT.parent)), recursive=False)
-        archive.add(ROOT.parent / "启动小肥鱼.command", arcname="启动小肥鱼.command", recursive=False)
 
 
 def run_inside(work):

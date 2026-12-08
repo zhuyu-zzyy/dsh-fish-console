@@ -27,6 +27,9 @@ main{margin:22px auto}.card{background:var(--card);border:1px solid var(--line);
 <header><div><h1>小肥鱼 · 对话监控</h1><small id="runtime"></small></div><nav><a href="/settings">陪伴设置与桌宠</a> <button id="logout" hidden>退出监控</button></nav></header>
 <main>
 <form id="login" class="card" hidden><label>后台访问令牌<input type="password" autocomplete="off" id="key" required></label><label class="remember"><input type="checkbox" id="remember">保持登录 30 天</label><button>查看会话</button></form>
+<details id="privatePanel" hidden><summary>查看私聊及本机任务原文</summary>
+<form id="privateLogin"><label>独立设置令牌<input id="privateKey" type="password" autocomplete="off" required></label><button>临时显示 5 分钟</button></form>
+<button id="privateLock" hidden>立即隐藏原文</button><span id="privateNotice" role="status"></span></details>
 <p id="error" role="alert"></p>
 <section class="grid" id="panel" hidden>
 <aside class="card"><div class="bar"><h2>会话</h2><small id="fresh"></small></div>
@@ -55,7 +58,7 @@ const states = {
 };
 const reasons = {
   direct_message: "收到私聊", mentioned: "群内被提及", reply_to_companion: "成员引用小肥鱼",
-  group_observed: "记录群内发言", self_echo: "机器人自身事件"
+  group_observed: "记录群内发言", self_echo: "机器人自身事件", proactive: "主动陪伴", local_task: "本机任务"
 };
 const requestedRoom = Number(new URLSearchParams(location.search).get("conversation"));
 const startingCursor = Number.isSafeInteger(requestedRoom) && requestedRoom > 0 ? requestedRoom - 1 : 0;
@@ -65,6 +68,7 @@ const time = value => new Date(value).toLocaleTimeString("zh-CN");
 let room = null, runId = null, pageOffset = null;
 let roomCursor = startingCursor, roomBack = startingCursor ? [0] : [];
 let revision = 0, timer = null;
+let privateToken = "", privateTimer = null, privateEpoch = 0;
 
 function node(tag, text, className) {
   const element = document.createElement(tag);
@@ -73,8 +77,9 @@ function node(tag, text, className) {
   return element;
 }
 
-async function query(path) {
-  const response = await fetch("/v1/admin/" + path, {credentials: "same-origin", cache: "no-store"});
+async function query(path, token = privateToken) {
+  const headers = token && /^(conversations|runs)([/?]|$)/.test(path) ? {"X-Fish-Settings-Token": token} : {};
+  const response = await fetch("/v1/admin/" + path, {credentials: "same-origin", cache: "no-store", headers});
   if (!response.ok) {
     const error = Error("读取失败 · HTTP " + response.status);
     error.status = response.status;
@@ -112,20 +117,20 @@ function entry(message, byId) {
   const li = node("li", "", "entry");
   const heading = node("div", "", "bar");
   heading.append(node("strong", message.display_name), node("time", time(message.sent_at)));
-  const info = node("small", "#" + message.seq + " · " + message.sender_id);
+  const info = node("small", "#" + message.seq + (message.sender_id ? " · " + message.sender_id : ""));
   const button = node("button", states[message.status] + " · #" + message.run_id, "status " + message.status);
   button.onclick = () => { runId = message.run_id; refresh(); };
   li.append(heading, info);
   const ref = message.reply_to || message.quoted_ref;
   if (ref) {
     const original = byId.get(message.reply_to);
-    const excerpt = original ? original.display_name + " · " + original.text : message.quoted_text;
+    const excerpt = original && !message.content_hidden && !original.content_hidden ? original.display_name + " · " + original.text : message.quoted_text;
     const label = message.role === "assistant" ? "回复 " : "引用 ";
     const quote = node("blockquote", label + (excerpt ? excerpt.slice(0, 180) : ref));
     quote.title = ref;
     li.append(quote);
   }
-  li.append(node("p", message.text), button);
+  li.append(node("p", message.content_hidden ? "原文已隐藏" : message.text), button);
   return li;
 }
 
@@ -136,7 +141,7 @@ function showDetail(run, task) {
   if (run.model) fields.push(["实际模型", run.model]);
   if (run.usage) fields.push(["Token 用量", JSON.stringify(run.usage)]);
   if (run.elapsed_ms != null) fields.push(["首个正文 / 总耗时", run.first_text_ms + " / " + run.elapsed_ms + " ms"]);
-  if (run.context_trace) fields.push(["上下文来源", run.context_trace.included.join("、")]);
+  if (run.context_trace) fields.push(["上下文来源", run.context_trace.included?.join("、") ?? (run.context_trace.included_count + " 项")]);
   if (run.identity) {
     const a = run.identity;
     fields.push(["Agent / 工作区", a.agent_id + " / " + a.workspace_id], ["角色版本", a.role_id + " · v" + a.role_version],
@@ -151,12 +156,16 @@ function showDetail(run, task) {
   if (run.error) fields.push(["错误", run.error]);
   if (run.delivery) {
     const d = run.delivery;
-    fields.push(["渠道", "QQ 官方机器人"], ["发送尝试", d.attempts], ["回复正文", d.body]);
+    fields.push(["渠道", d.mode === "proactive" ? "QQ 主动私聊 · 会话 #" + d.conversation_id : "QQ 官方机器人"]);
+    if (d.attempts != null) fields.push(["发送尝试", d.attempts]);
+    if (d.result) fields.push(["主动投递结果", {accepted:"腾讯已接受",rejected:"腾讯已拒绝",unknown:"结果待核实"}[d.result] || d.result]);
+    fields.push(["回复正文", d.body ?? "原文已隐藏"]);
     if (d.trigger_id) fields.push(["QQ 入站消息 ID", d.trigger_id]);
     if (d.http_status) fields.push(["QQ HTTP 状态", d.http_status]);
     if (d.outbound_id) fields.push(["QQ 返回消息 ID", d.outbound_id]);
     if (d.reference) fields.push(["QQ 引用索引", d.reference]);
     if (d.trace_id) fields.push(["QQ 请求追踪 ID", d.trace_id]);
+    if (d.platform_code) fields.push(["投递错误码", d.platform_code]);
   }
   fields.push(["状态变化", run.transitions.map(e => time(e.at) + " " + states[e.status]).join(" → ")]);
   el("fields").replaceChildren(...fields.flatMap(([key, value]) => [node("dt", key), node("dd", value)]));
@@ -186,14 +195,16 @@ async function refresh() {
     el("qqState").title = connection.error || "";
     el("login").hidden = true;
     el("logout").hidden = false;
+    el("privatePanel").hidden = false;
     el("panel").hidden = false;
     const companion=await query("companion-status");
+    if (stamp !== revision) return;
     el("companionStatus").textContent="主动陪伴"+(companion.enabled?"已开":"已关")+" · 等待回复 "+(companion.tasks.waiting||0)+" · 记忆召回 "+companion.memory_runs+" 次 · 感知"+(companion.screen_active?"已开":"已关");
     el("error").textContent = "";
     room = rooms.find(r => r.id === room?.id) || rooms[0] || null;
     showRooms(rooms);
     el("title").textContent = room?.conversation_key || "暂无消息";
-    el("kind").textContent = room ? (room.channel === "qq" ? "QQ 官方机器人 · " : "模拟渠道 · ") + (room.kind === "direct" ? "一对一" : "多人群聊") + " · #" + room.id : "消息时间线";
+    el("kind").textContent = room ? ({qq:"QQ 官方机器人",companion:"本机陪伴",simulator:"模拟渠道"}[room.channel] || room.channel) + " · " + (room.kind === "direct" ? "一对一" : "多人群聊") + " · #" + room.id : "消息时间线";
 
     if (room) {
       const last = Math.max(0, Math.floor((room.last_seq - 1) / pageSize) * pageSize);
@@ -216,6 +227,8 @@ async function refresh() {
     if (stamp !== revision) return;
     if (error.status === 401) {
       showLogin(el("panel").hidden ? "" : "登录已失效，请重新输入令牌。");
+    } else if (error.status === 403 && privateToken) {
+      lockPrivate(true);
     } else {
       if (el("panel").hidden) el("login").hidden = false;
       el("error").textContent = error.message;
@@ -226,17 +239,57 @@ async function refresh() {
 }
 
 function showLogin(message) {
+  lockPrivate(false);
   revision++;
   clearTimeout(timer);
   room = runId = pageOffset = null;
   roomCursor = startingCursor;
   roomBack = startingCursor ? [0] : [];
   for (const id of ["title", "kind", "rooms", "timeline", "fields", "fresh", "error", "qqState"]) el(id).replaceChildren();
-  for (const id of ["detail", "panel", "logout"]) el(id).hidden = true;
+  for (const id of ["detail", "panel", "logout", "privatePanel"]) el(id).hidden = true;
   el("login").hidden = false;
   el("error").textContent = message;
   el("key").focus();
 }
+
+function lockPrivate(reload) {
+  privateEpoch++;
+  clearTimeout(privateTimer);
+  el("privateKey").value = "";
+  el("privateNotice").textContent = "";
+  el("privateLock").hidden = true;
+  el("privateLogin").hidden = false;
+  el("privatePanel").open = false;
+  if (!privateToken) return;
+  privateToken = "";
+  revision++;
+  for (const id of ["title", "kind", "rooms", "timeline", "fields"]) el(id).replaceChildren();
+  if (reload) refresh();
+}
+
+el("privateLogin").onsubmit = async event => {
+  event.preventDefault();
+  const epoch = ++privateEpoch, token = el("privateKey").value;
+  el("privateKey").value = "";
+  try {
+    await query("conversations?limit=1", token);
+    if (epoch !== privateEpoch || document.hidden) return;
+    privateToken = token;
+    el("privateLogin").hidden = true;
+    el("privateLock").hidden = false;
+    el("privateNotice").textContent = "切换到其他页面时自动隐藏";
+    privateTimer = setTimeout(() => lockPrivate(true), 5 * 60000);
+    refresh();
+  } catch (error) {
+    if (epoch === privateEpoch) el("privateNotice").textContent = error.status === 403 ? "设置令牌无效" : "验证失败";
+  }
+};
+el("privateLock").onclick = () => lockPrivate(true);
+window.addEventListener("pagehide", () => lockPrivate(false));
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) lockPrivate(false);
+  else if (!el("panel").hidden) refresh();
+});
 
 el("login").onsubmit = async event => {
   event.preventDefault();

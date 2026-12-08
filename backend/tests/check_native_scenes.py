@@ -6,6 +6,7 @@ from app.core.desktop_assets import AVATAR, BACKEND
 
 sys.path.insert(0, str(BACKEND / "scripts"))
 from build_pet import native_binary
+from desktop_isolation import barrier as guarded
 
 OUT = Path(os.environ["FISH_DESKTOP_QA_OUTPUT"]).resolve()
 PRIVATE = OUT
@@ -48,11 +49,9 @@ async def main():
         with (assets / "desktop/pet.js").open("a") as f:
             f.write("\n" + JS)
         native = native_binary(directory)
-        barrier = [
-            "/usr/bin/sandbox-exec",
-            "-p",
+        barrier = guarded(
             f'(version 1)(allow default)(deny file-read* file-write* (subpath "{Path.home()}/.dsh") (subpath "/Applications/DeepSeek Harness.app"))(deny network-outbound (remote ip))',
-        ]
+        )
         guard = subprocess.run(
             [
                 *barrier,

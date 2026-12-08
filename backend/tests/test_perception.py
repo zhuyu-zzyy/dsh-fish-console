@@ -3,6 +3,7 @@ import struct, zlib, base64
 from fastapi.testclient import TestClient
 import pytest
 from app.bootstrap import create_app
+from app.crud import runtime
 from app.schemas.companionship import ScreenAction, ScreenAnalysis, ScreenEdit, ScreenOptions
 from app.service.perception import Perception, PerceptionError
 from app.service.agent_settings import AgentSettings
@@ -78,6 +79,11 @@ def test_screen_egress_separate_preview_pause_and_expiry(database):
         with pytest.raises(PerceptionError):
             service.capture(action)
         assert service.probe()["supported"] and len(model.frames) == 1
+        with db.begin() as tx:
+            runtime.save_capabilities(tx, model.profile_key, {
+                "checked_at": "fixture", "features": {"streaming": True}, "evidence": {"streaming": {"http": 200}}
+            })
+        assert service.state()["vision"]["supported"] is True
         assert "UFJJVkFURS1GSVhUVVJF" not in str(model.frames)
         act = configure(external=True, purpose="owner_screen_assistance")
         with pytest.raises(PerceptionError):

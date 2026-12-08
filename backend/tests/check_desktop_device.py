@@ -27,6 +27,7 @@ from test_qq import platform
 from test_runtime import Sequence, addition, answer
 from smoke_agent import empty_cluster
 from restore_drill import pg_url
+from desktop_isolation import barrier as guarded
 
 here = Path(os.environ["FISH_DESKTOP_QA_OUTPUT"]).resolve()
 here.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -69,7 +70,7 @@ def main():
         private_directory(dev)
         device_key(dev, True)
         with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
+            s.bind(("127.0.0.1", int(os.environ.get("FISH_QA_PORT", "0"))))
             port = s.getsockname()[1]
         url = "http://127.0.0.1:" + str(port)
         pg = pg_url(work, "runtime_smoke")
@@ -85,7 +86,7 @@ def main():
             FISH_DESKTOP_QA_OUTPUT=str(here),
         )
         denied = f'(version 1)(allow default)(deny file-read* file-write* (subpath "{Path.home()}/.dsh") (subpath "/Applications/DeepSeek Harness.app"))(deny network-outbound (remote ip))(allow network-outbound (remote ip "localhost:{port}"))'
-        guard = ["/usr/bin/sandbox-exec", "-p", denied]
+        guard = guarded(denied)
         engine, db = connect(pg)
         cfg = Config(str(ROOT / "alembic.ini"))
         with engine.begin() as c:

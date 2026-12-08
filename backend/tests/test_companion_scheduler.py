@@ -3,9 +3,11 @@ from datetime import timedelta
 import json
 from uuid import uuid4
 import httpx
+import pytest
 from sqlalchemy import select
 from app.models.chat import Message
 from app.models.companionship import CompanionPolicy, CompanionTask
+from app.models.identity import Workspace
 from app.schemas.companionship import CompanionEdit, CompanionOptions, Trial
 from app.service.agent_settings import AgentSettings
 from app.schemas.identity import HomeEdit
@@ -16,7 +18,7 @@ from app.service.replies import ReplyService
 from app.schemas.desktop import PetEdit, PetOptions
 from app.stores.qq import QQClient
 from app.utils.clock import now
-from test_identity import bind
+from test_identity import bind, edit
 from test_preference_memory import receive
 from test_runtime import Sequence, answer
 
@@ -143,6 +145,27 @@ def test_uncertain_delivery_never_resends_and_restart_reconciles(database):
         assert restart.state()["tasks"][0]["error"] == "delivery_outcome_unknown" and len(sent) == 1
     finally:
         s.qq.close()
+
+
+@pytest.mark.parametrize("target,change", [("pet", "role"), ("qq", "role"), ("qq", "workspace")])
+def test_proactive_output_rechecks_role_version_and_recipient_workspace(database, target, change):
+    _, sessions = database
+    scheduler, sent = fixture(sessions)
+    try:
+        opts(scheduler)
+        task = schedule(scheduler, target)
+        generated(scheduler, task["id"])
+        if change == "role":
+            edit(AgentSettings(sessions, "app"), self_name="合成测试角色新版本")
+        else:
+            with sessions.begin() as db:
+                db.get_one(Workspace, "qq").enabled = False
+        scheduler.tick()
+        result = scheduler.state()["tasks"][0]
+        assert result["state"] == "cancelled" and result["dispatched"] is None and not sent
+        assert result["error"] == ("role_changed" if change == "role" else "authorization_changed")
+    finally:
+        scheduler.qq.close()
 
 
 def test_natural_appointment_only_bound_owner_cancel_and_switch(database):

@@ -63,6 +63,7 @@ class MessageView(BaseModel):
     sent_at: datetime
     run_id: int
     status: RunStatus
+    content_hidden: bool = False
 
 
 class RunView(BaseModel):

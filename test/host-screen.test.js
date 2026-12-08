@@ -42,7 +42,7 @@ test('屏幕 HTTP 设置独立保存，默认禁用，限制本机、来源、�
     }
     const initial = await request('/fish-console/screen');
     assert.equal(initial.code, 200); assert.equal(initial.value.protocolVersion, 1);
-    const meta = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+    const meta = JSON.parse(fs.readFileSync(new URL('../legacy/dsh-console/package.v0.16.3.json', import.meta.url), 'utf8'));
     assert.equal(initial.value.runtimeVersion, meta.version);
     assert.deepEqual(initial.value.screenIssues, []);
     assert.equal(initial.value.capabilities.openPermissions, process.platform === 'darwin');

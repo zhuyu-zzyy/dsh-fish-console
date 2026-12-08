@@ -1,6 +1,6 @@
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from app.crud import runtime
 from app.models.delegation import Delegation, ExternalGrant
 from app.models.identity import RunIdentity
@@ -13,6 +13,11 @@ def grant(db, name, *, shared=False, edit=False):
     if shared or edit:
         statement = statement.with_for_update(read=shared and not edit)
     return db.scalars(statement.execution_options(populate_existing=True)).one()
+
+
+def revoke_owner_grants(db):
+    db.execute(update(ExternalGrant).where(ExternalGrant.enabled.is_(True))
+               .values(enabled=False, revision=ExternalGrant.revision + 1))
 
 
 def for_call(db, run_id, call_id):
