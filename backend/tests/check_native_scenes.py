@@ -12,6 +12,23 @@ OUT = Path(os.environ["FISH_DESKTOP_QA_OUTPUT"]).resolve()
 PRIVATE = OUT
 JS = r"""
 const baselineReceive=window.fishReceive;
+async function portraitWidth() {
+  player.setReduced(true); // Compare the reference poses, including the midpoint of the swing.
+  try {
+    await new Promise(requestAnimationFrame);
+    return await new Promise(resolve => requestAnimationFrame(() => {
+      const canvas=$('avatar'), gl=canvas.getContext('webgl');
+      const {width, height}=canvas, pixels=new Uint8Array(width*height*4);
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      let left=width, right=-1;
+      for(let y=0;y<height;y++) for(let x=0;x<width;x++) {
+        if(pixels[(y*width+x)*4+3]<128) continue;
+        left=Math.min(left,x); right=Math.max(right,x);
+      }
+      resolve({painted:(right-left+1)*canvas.clientWidth/width, stage:[canvas.clientWidth,canvas.clientHeight]});
+    }));
+  } finally { player.setReduced(false); }
+}
 window.fishReceive = async m => {
  if(m.kind!=='qa'){baselineReceive(m);return}
  try {
@@ -21,6 +38,7 @@ window.fishReceive = async m => {
      const until=Date.now()+8000;
      while((currentScene!==m.value || $('avatar').dataset.fishScene!==m.value) && Date.now()<until)await new Promise(r=>setTimeout(r,30));
      if(currentScene!==m.value)throw Error('missing scene '+m.value);
+     if($('expression').querySelector('option[value="action:turn"]'))throw Error('removed turn action in menu');
    }
    if(m.op==='expression'){chooseExpression(m.value);}
    if(m.op==='drag'){for(const [phase,x,y] of [['start',0,0],['move',m.x,m.y],['end',m.x,m.y]])post({kind:'drag',phase,x,y});}
@@ -31,7 +49,8 @@ window.fishReceive = async m => {
      p.setReduced(true);if(p.scene(120002)!=='main')throw Error('reduced');
    }
    await new Promise(r=>setTimeout(r,300));
-   post({kind:'qa',op:m.op,scene:currentScene,expression:selectedExpression,caption:$('detail').textContent,
+   const framing=m.measurePortrait ? await portraitWidth() : undefined;
+   post({kind:'qa',op:m.op,scene:currentScene,framing,expression:selectedExpression,caption:$('detail').textContent,
        edge:!edgePeek.hidden,chatHidden:$('chat').hidden,view:viewSnapshot()});
  }catch(e){post({kind:'qa',error:e.message})}
 };
@@ -146,13 +165,16 @@ async def main():
                     evidence["recall"] = True
                     break
                 assert (await qa("night"))["chatHidden"]
+                portraits = {}
                 for scene in ["main", "swing", "eat_rice", "sleep"]:
-                    v = await qa("scene", value=scene)
+                    v = await qa("scene", value=scene, measurePortrait=scene != "sleep")
                     assert v["scene"] == scene
+                    if scene != "sleep":
+                        portraits[scene] = v["framing"]
                     await shot("pet-" + scene)
                     evidence["scenes"].append(scene)
                     choices = (
-                        ["action:front", "action:blink", "action:glance", "action:turn"]
+                        ["action:front", "action:blink", "action:glance"]
                         if scene == "main"
                         else ["closed"]
                         if scene == "sleep"
@@ -161,6 +183,10 @@ async def main():
                     for value in choices:
                         await qa("expression", value=value)
                         evidence["actions"].append(scene + "/" + value)
+                widths = [p["painted"] for p in portraits.values()]
+                assert min(widths) > 0 and max(widths) / min(widths) <= 1.08, portraits
+                assert len({tuple(p["stage"]) for p in portraits.values()}) == 1, portraits
+                evidence["portrait_framing"] = portraits
                 await qa("scene", value="main")
                 await send("control", generation=1, id="scale", name="scale", value=68)
                 before = await geometry()

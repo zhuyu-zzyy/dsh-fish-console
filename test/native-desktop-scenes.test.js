@@ -25,7 +25,7 @@ async function exercise() {
   };
   function available(expected) {
     const actual = [...expression.options].filter(option => !option.disabled).map(option => option.value).sort();
-    if (expression.disabled || expression.options.length !== 12 || JSON.stringify(actual) !== JSON.stringify([...expected, 'random'].sort())) {
+    if (expression.disabled || expression.options.length !== 11 || JSON.stringify(actual) !== JSON.stringify([...expected, 'random'].sort())) {
       throw Error('表情选项可用性错误：' + actual.join(','));
     }
   }
@@ -51,7 +51,8 @@ async function exercise() {
   // An unfolded pane is needed when a user's saved desktop is parked at the right edge.
   canvas.dispatchEvent(new MouseEvent('contextmenu', {bubbles:true}));
   if (document.getElementById('motions')) throw Error('旧的独立动作按钮尚未移除');
-  const actions = ['action:front', 'action:blink', 'action:glance', 'action:turn'];
+  if (expression.querySelector('option[value="action:turn"]')) throw Error('小幅转头仍在场景表情菜单里');
+  const actions = ['action:front', 'action:blink', 'action:glance'];
   available(['auto', ...actions]);
   for (const action of [...actions, 'action:blink']) {
     express(action);
@@ -110,7 +111,7 @@ test('原生窗口表情菜单按场景置灰，随机模式跨场景与忙碌�
     const result=stdout.trim().split('\n').map(s=>JSON.parse(s)).find(m=>m.kind==='idleProbe');
     assert.deepEqual(result?.result, {
       frames: ['swing','eat_rice','sleep','main','eat_rice','main','swing','main'],
-      expressions: ['auto', 'action:front', 'action:blink', 'action:glance', 'action:turn', 'action:blink',
+      expressions: ['auto', 'action:front', 'action:blink', 'action:glance', 'action:blink',
         'random', 'action:blink', 'happy', 'closed', 'random', 'auto'],
     }, stdout);
   } finally { await rm(root,{recursive:true,force:true}); }

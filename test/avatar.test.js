@@ -162,13 +162,15 @@ test('四个标准关键姿态来自动作文件，贝塞尔关键点与 Cubism 
   const bezier = { Segments: [0, 0, 1, 1 / 3, 0, 2 / 3, 1, 1, 1] };
   assert.equal(sampleCurve(bezier, 0.25), 0.15625);
 });
-test('统一表情入口播放四个立姿动作，拒绝不兼容场景和忙碌时试播', async () => {
+test('场景表情可播放三个立姿动作，拒绝小幅转头以及不兼容或忙碌时的试播', async () => {
   let time = 0;
   const controller = createController({ now: () => time, publish() {}, speak() {}, cancel() {} });
   controller.reset();
   const player = createAvatarPlayer(controller, () => 0, false, { now: () => time, hour: () => 14 });
   const assets = await motionAssets();
-  for (const { id, peak } of referenceCards) {
+  assert.equal(player.expression('action:turn'), false);
+  for (const id of ['front', 'blink', 'glance']) {
+    const { peak } = referenceCards.find(card => card.id === id);
     assert.equal(player.expression('action:' + id), true);
     assert.deepEqual(player.frame(time + peak * 1000, assets), referencePose(id, assets));
     time += 5000;
@@ -199,7 +201,7 @@ test('随机立姿定时播放不同的完整动作，不重置场景轮换，�
   });
   const assets = await motionAssets();
   assert.equal(player.expression('random'), true);
-  for (const [index, id] of ['turn', 'glance', 'blink', 'front'].entries()) {
+  for (const [index, id] of ['glance', 'blink', 'front', 'blink'].entries()) {
     time = index * 6000;
     assert.equal(player.scene(time), 'main');
     player.frame(time, assets);

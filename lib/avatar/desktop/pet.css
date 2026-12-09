@@ -42,14 +42,25 @@ body {
   padding-top: 0;
 }
 #avatar {
+  /* Reserve the same space while switching between the three upright scenes. */
+  --frame-room: 1.21;
   display: block;
   flex: none;
-  width: calc(var(--pet-width) * .82 * var(--art-scale, 1));
-  height: calc(var(--pet-height) * .76 * var(--art-scale, 1));
+  width: calc(var(--pet-width) * .82 * var(--art-scale, 1) * var(--frame-room));
+  height: calc(var(--pet-height) * .76 * var(--art-scale, 1) * var(--frame-room));
   cursor: grab;
 }
 #pet:has(#compose:not([hidden])) #avatar {
-  height: calc(var(--pet-height) * .67 * var(--art-scale, 1));
+  height: calc(var(--pet-height) * .67 * var(--art-scale, 1) * var(--frame-room));
+}
+/* Match the standing portrait at the middle of the swing and at the rice bowl. */
+#avatar[data-fish-scene="swing"] {
+  --portrait-zoom: 1.18;
+  --portrait-lift: -.018;
+}
+#avatar[data-fish-scene="eat_rice"] {
+  --portrait-zoom: .94;
+  --portrait-lift: .026;
 }
 #avatar,
 #drag,
@@ -221,6 +232,7 @@ button:disabled {
 #rotationForm p { margin: 5px 0; font-size: 11px; color: #59657e; }
 #rotationStatus { display: block; margin-top: 3px; overflow-wrap: anywhere; }
 #pet #avatar[data-fish-scene="sleep"] {
+  --frame-room: 1;
   width: calc(var(--pet-width) * .94 * var(--art-scale, 1));
   height: calc(var(--pet-width) * .64 * var(--art-scale, 1));
 }

@@ -3,7 +3,7 @@
   "FileReferences": {
     "Moc": "swing.moc3",
     "Textures": [
-      "textures/atlas.png"
+      "textures/atlas-scalloped-socks.png"
     ],
     "DisplayInfo": "swing.cdi3.json",
     "Expressions": [

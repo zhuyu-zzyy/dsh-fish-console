@@ -40,6 +40,7 @@
 !/lib/avatar/scenes/sleep/textures/atlas.png
 !/lib/avatar/scenes/swing/swing.moc3
 !/lib/avatar/scenes/swing/textures/atlas.png
+!/lib/avatar/scenes/swing/textures/atlas-scalloped-socks.png
 
 # Credentials and machine-specific settings.
 .env
