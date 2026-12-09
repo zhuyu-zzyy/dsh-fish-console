@@ -35,18 +35,51 @@ for(const [id,action] of [["coCancel","cancel"],["coEndWait","end-wait"]])listen
 function clearScreen(){clearTimeout(screenTimeout);previewId=null;const img=el("scImage");img.removeAttribute("src");img.hidden=true;el("scAnalyze").disabled=true;el("scResult").textContent=""}
 window.addEventListener("pagehide",clearScreen);document.addEventListener("visibilitychange",()=>{if(document.hidden)clearScreen()});
 async function loadScreen(){
- clearScreen();const s=screenConfig=await api("/perception"),o=s.options;
+ clearScreen();
+ const s=await api("/perception");
+ if(screenConfig && s.revision < screenConfig.revision)return;
+ screenConfig=s;
+ const o=s.options;
  el("scStatus").textContent=(s.mac.permitted?"macOS 录屏已允许":"macOS 录屏未获准")+" · "+(s.owner_room?"本人会话 #"+s.owner_room:"未绑定本人")+" · "+(s.vision.supported===true?"网关已通过合成图验证":"网关识图尚未验证通过");
  for(const [name,id] of Object.entries({x:"scX",y:"scY",width:"scWidth",height:"scHeight",ttl:"scTtl",purpose:"scPurpose"}))el(id).value=o[name];
  el("scEnabled").checked=o.enabled;el("scPaused").checked=o.paused;el("scExternal").checked=o.external;
  el("scCapture").disabled=!(s.mac.permitted&&o.enabled&&!o.paused&&s.owner_room);
+ el("scSaveStatus").textContent="";
 }
 listen("scRefresh","click",loadScreen);
+el("scForm").addEventListener("input",({target})=>{
+ if((target.id==="scPurpose" && target.value==="local_preview") || (target.id==="scEnabled" && !target.checked)){
+  el("scExternal").checked=false;
+ }
+ el("scSaveStatus").textContent="更改尚未保存";
+});
 listen("scForm","submit",async()=>{
+ const status=el("scSaveStatus");
+ if(!screenConfig){status.textContent="请先刷新权限，再保存设置。";return}
  const options={enabled:el("scEnabled").checked,paused:el("scPaused").checked,external:el("scExternal").checked,purpose:el("scPurpose").value,room_id:screenConfig.owner_room};
  for(const [name,id] of Object.entries({x:"scX",y:"scY",width:"scWidth",height:"scHeight",ttl:"scTtl"}))options[name]=el(id).valueAsNumber;
- if(options.external&&!confirm("允许在你逐张确认后向当前模型网关发送截图？"))return;
- await api("/perception","PUT",{revision:screenConfig.revision,options});await loadScreen();
+ if(options.enabled && !options.room_id){status.textContent="未保存。请先在「角色与身份」绑定本人 QQ 会话。";return}
+ if(options.external){
+  if(!options.enabled){status.textContent="未保存。发送预览前，请先勾选允许手动截图。";return}
+  const question=options.purpose==="local_preview"
+   ? "将授权用途从「仅本机预览」改为「本人会话的看图协助」，并允许将你逐张确认的预览发送至当前模型网关？"
+   : "允许将你逐张确认的预览发送至当前模型网关，用于本人会话的看图协助？";
+  if(!confirm(question)){status.textContent="已取消，本次更改未保存。";return}
+  options.purpose="owner_screen_assistance";
+ }
+ el("scSave").disabled=true;
+ status.textContent="正在保存…";
+ let saved=false;
+ try{
+  await api("/perception","PUT",{revision:screenConfig.revision,options});
+  saved=true;
+  await loadScreen();
+  status.textContent="感知设置已保存";
+ }catch(error){
+  status.textContent=(saved?"已保存，重新读取设置失败。":"未保存。")+error.message;
+ }finally{
+  el("scSave").disabled=false;
+ }
 });
 listen("scProbe","click",async()=>{await api("/perception/probe","POST",{});await loadScreen()});
 listen("scCapture","click",async()=>{clearScreen();const s=screenConfig, r=await api("/perception/preview","POST",{revision:s.revision,room_id:s.owner_room});

@@ -62,6 +62,50 @@ def seed(sessions):
     return next(s["key"] for s in EmotionConsole(sessions).overview()["scopes"] if s["audience"] == "group")
 
 
+def check_console_layout(page, shot):
+    pages = {"对话监控": "#panel", "陪伴设置": "#tabs", "情绪与心情": "#dailyTab"}
+    nav = page.get_by_role("navigation", name="主导航")
+    for width in (1260, 390):
+        page.set_viewport_size({"width": width, "height": 820})
+        backgrounds = []
+        for theme in ("light", "dark"):
+            page.emulate_media(color_scheme=theme)
+            views = []
+            for title, content in pages.items():
+                nav.get_by_role("link", name=title, exact=True).click()
+                expect(page.locator(content)).to_be_visible()
+                expect(nav.get_by_role("link")).to_have_text(list(pages))
+                expect(nav.locator('[aria-current="page"]')).to_have_text(title)
+                expect(page.get_by_role("heading", level=1)).to_have_text(title)
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                views.append(page.evaluate("""() => {
+                  const rect = e => { const b=e.getBoundingClientRect(); return [b.x,b.y,b.width,b.height].map(Math.round); };
+                  const style = selector => getComputedStyle(document.querySelector(selector));
+                  return {
+                    header: rect(document.querySelector('header')), links: [...document.querySelectorAll('header nav a')].map(rect),
+                    mainWidth: rect(document.querySelector('main'))[2], heading: rect(document.querySelector('h1')).slice(0,2),
+                    background: style('body').backgroundColor, font: style('h1').font, card: style('.card').borderRadius
+                  };
+                }"""))
+                if width == 1260:
+                    shot(page, f"console-{theme}-{page.url.split('/')[-1].split('?')[0]}")
+            assert views[0] == views[1] == views[2], (theme, width, views)
+            backgrounds.append(views[0]["background"])
+        assert backgrounds[0] != backgrounds[1]
+    nav.get_by_role("link", name="陪伴设置", exact=True).click()
+    tabs = page.get_by_role("navigation", name="设置分类").get_by_role("button")
+    panels = ("#agentForm", "#homeForm", "#dshHeading", "#petPane", "#memPane", "#outreachPane", "#screenPane")
+    expect(tabs).to_have_count(len(panels))
+    for index, panel in enumerate(panels):
+        tabs.nth(index).click()
+        expect(tabs.nth(index)).to_have_attribute("aria-pressed", "true")
+        expect(page.locator(panel)).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), panel
+    nav.get_by_role("link", name="情绪与心情", exact=True).click()
+    page.emulate_media(color_scheme="light")
+    page.set_viewport_size({"width": 1260, "height": 920})
+
+
 def check(profile, base, out, cfg, sessions, group):
     errors = []
 
@@ -80,6 +124,7 @@ def check(profile, base, out, cfg, sessions, group):
         expect(page.locator("#mood")).to_have_text("开心")
         expect(page.locator("#environment")).to_have_text("验收库 · 合成样本")
         assert "#" not in page.url
+        check_console_layout(page, shot)
         for path in ("/admin?channel=qq", "/settings"):
             page.goto(base + path)
             expect(page.locator("#emotionLink")).to_be_visible()
@@ -218,7 +263,7 @@ def check(profile, base, out, cfg, sessions, group):
 
 def run():
     os.umask(0o077)
-    out = ROOT.parent / "docs/evidence/emotion-stage2"
+    out = Path(os.environ.get("FISH_CONSOLE_QA_OUTPUT", ROOT.parent / "docs/evidence/emotion-stage2"))
     out.mkdir(parents=True, exist_ok=True)
     with empty_cluster() as work:
         with socket.socket() as port_check:

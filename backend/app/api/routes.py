@@ -68,6 +68,13 @@ def routes(chat, ingest_token: str, admin_token: str, browser_sessions: MonitorS
         return FileResponse(Path(__file__).with_name("browser-session.js"), media_type="text/javascript",
                             headers={"Cache-Control": "no-cache"})
 
+    # Keep the original public stylesheet URL working, including on pre-emotion schemas.
+    @router.get("/assets/emotions.css", include_in_schema=False)
+    def console_stylesheet():
+        return FileResponse(Path(__file__).with_name("emotions.css"), media_type="text/css",
+                            headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+                                     "X-Frame-Options": "DENY"})
+
     @router.get("/health")
     def health(request: Request):
         return {"status": "ok", "version": request.app.version, "build": request.app.state.build,

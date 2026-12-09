@@ -1,5 +1,19 @@
 "use strict";
 
+// The monitor and settings are also available on databases without the emotions page.
+async function readConsoleHealth() {
+  const link = document.getElementById("emotionLink");
+  try {
+    const response = await fetch("/health", {cache:"no-store"});
+    if (!response.ok) throw Error("无法读取服务状态");
+    const health = await response.json();
+    link.hidden = !["0011_emotion_console", "0012_emotion_dialogue"].includes(health.schema_revision);
+    return health;
+  } finally {
+    link.removeAttribute("data-pending");
+  }
+}
+
 // Cookies on 127.0.0.1 are shared across ports. Pair management access with an
 // origin-scoped browser identifier. The identifier alone authorizes no requests.
 let browserIdPromise;

@@ -1,3 +1,4 @@
+/* Shared console palette, navigation, typography and controls. */
 :root {
   color-scheme:light dark;
   --bg:#f3f6f5;
@@ -12,6 +13,7 @@
   --chip:#f6fbf5;
   --shade:#f5f7f5;
   --alert:#995120;
+  --error:#a1372b;
   font:15px/1.6 "PingFang SC","Hiragino Sans GB",system-ui,sans-serif;
 }
 
@@ -33,6 +35,7 @@
     --chip:#31483d;
     --shade:#21332d;
     --alert:#f7b78c;
+    --error:#ffb3a9;
   }
 }
 
@@ -56,6 +59,10 @@
 #chatPanel .actions {margin:10px 0;}
 * {
   box-sizing:border-box;
+}
+
+html {
+  scrollbar-gutter:stable;
 }
 
 [hidden] {
@@ -130,6 +137,11 @@ a:hover {
 .top nav {
   display:flex;
   gap:21px;
+}
+
+.top nav [hidden][data-pending] {
+  display:inline-block!important;
+  visibility:hidden;
 }
 
 .top nav a {
@@ -223,16 +235,20 @@ small {
   font-weight:650;
 }
 
-button,select,input {
+button,select,input,textarea {
   font:inherit;
   color:var(--ink);
 }
 
-button,select,input:not([type=range]) {
+button,select,textarea,input:not([type=checkbox],[type=radio],[type=range]) {
   border:1px solid var(--line);
   background:var(--paper);
   border-radius:7px;
   padding:5px 11px;
+}
+
+input:is([type=checkbox],[type=radio],[type=range]) {
+  accent-color:var(--accent);
 }
 
 button {
@@ -269,7 +285,7 @@ button:disabled {
   gap:8px;
 }
 
-#notice,#labNotice:not(:empty) {
+#notice:not(:empty),#labNotice:not(:empty) {
   background:var(--soft);
   color:var(--accent);
   padding:8px 14px;
@@ -667,7 +683,7 @@ dialog::backdrop {
     gap:12px;
   }
   .top nav a {
-    font-size:12px;
+    font-size:13px;
   }
   .heading {
     padding:18px 0 12px;

@@ -49,10 +49,6 @@ def emotion_routes(service, reader_auth, edit_auth, portrait):
             Path(__file__).with_name("emotions.js"), media_type="text/javascript", headers=headers
         )
 
-    @pages.get("/assets/emotions.css", include_in_schema=False)
-    def stylesheet():
-        return FileResponse(Path(__file__).with_name("emotions.css"), media_type="text/css", headers=headers)
-
     @pages.get("/assets/emotion-fish.png", include_in_schema=False)
     def fish():
         if not portrait.is_file():

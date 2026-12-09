@@ -80,7 +80,7 @@ def check_first(context, settings, home, private_text):
     page.clock.fast_forward(300_100)
     expect(page.locator("#privateLock")).to_be_hidden()
     expect(page.locator("#timeline")).not_to_contain_text(private_text)
-    page.get_by_role("link", name="陪伴设置与桌宠").click()
+    page.get_by_role("link", name="陪伴设置", exact=True).click()
     expect(page.locator("#panel")).to_be_visible()
     expect(page.locator("#key")).to_be_hidden()
     cookies = [c for c in context.cookies() if c["name"] in {"fish_monitor_session", "fish_settings_session"}]
@@ -94,7 +94,7 @@ def check_bookmarked(context, home):
     page = open_bookmark(context, home)
     expect(page.locator("#login")).to_be_hidden()
     expect(page.locator("#privateLock")).to_be_hidden()
-    page.get_by_role("link", name="陪伴设置与桌宠").click()
+    page.get_by_role("link", name="陪伴设置", exact=True).click()
     expect(page.locator("#panel")).to_be_visible()
     expect(page.locator("#key")).to_be_hidden()
     return page
