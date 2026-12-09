@@ -12,6 +12,35 @@
 *.mp3
 *.wav
 
+# Keep design references and acceptance captures local (including their raw data).
+/docs/evidence/
+*.[pP][nN][gG]
+*.[jJ][pP][gG]
+*.[jJ][pP][eE][gG]
+*.[gG][iI][fF]
+*.[wW][eE][bB][pP]
+*.[bB][mM][pP]
+*.[tT][iI][fF]
+*.[tT][iI][fF][fF]
+*.[sS][vV][gG]
+*.[aA][vV][iI][fF]
+*.[hH][eE][iI][cC]
+*.moc3
+*.pptx
+*.webm
+*.m4a
+
+# Media loaded by the standalone window, its four model manifests, or the emotion console.
+!/lib/avatar/desktop/right-peek.png
+!/lib/avatar/model/fish.moc3
+!/lib/avatar/model/textures/fish.png
+!/lib/avatar/scenes/eat_rice/eat_rice.moc3
+!/lib/avatar/scenes/eat_rice/textures/atlas.png
+!/lib/avatar/scenes/sleep/sleep.moc3
+!/lib/avatar/scenes/sleep/textures/atlas.png
+!/lib/avatar/scenes/swing/swing.moc3
+!/lib/avatar/scenes/swing/textures/atlas.png
+
 # Credentials and machine-specific settings.
 .env
 .env.*
