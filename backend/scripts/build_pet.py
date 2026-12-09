@@ -2,6 +2,7 @@
 
 from hashlib import sha256
 import os
+import plistlib
 from pathlib import Path
 import subprocess
 import tempfile
@@ -18,6 +19,11 @@ def native_binary(directory: Path) -> Path:
     if target.is_file():
         return target
     with tempfile.TemporaryDirectory(dir=directory) as temp:
+        metadata = plistlib.loads(info.read_bytes())
+        if directory.name != 'desktop':
+            metadata.update(CFBundleIdentifier='local.fish.companion.emotionlife', CFBundleName='小肥鱼模拟桌宠')
+        info = Path(temp) / 'Info.plist'
+        info.write_bytes(plistlib.dumps(metadata))
         output = Path(temp) / "FishCompanion"
         subprocess.run(
             [
@@ -47,7 +53,7 @@ def native_binary(directory: Path) -> Path:
                 "-",
                 "--force",
                 "-i",
-                "local.fish.companion.desktop",
+                metadata['CFBundleIdentifier'],
                 str(output),
             ],
             check=True,

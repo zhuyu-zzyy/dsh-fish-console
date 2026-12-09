@@ -6,11 +6,20 @@ from threading import Event, Thread
 from fastapi import FastAPI
 from sqlalchemy import text
 
+from app.api.pet_expression import pet_expression_routes
+from app.service.pet_expression import PetExpressions
+from app.service.pet_preview import PreviewDesktop, PreviewExpressions
 from app.api.desktop import desktop_routes
+from app.api.emotions import emotion_routes
+from app.api.emotion_dialogue import dialogue_routes
+from app.service.emotion_events import EmotionEvents
+from app.service.dialogue_lab import DialogueLab
+from app.core.desktop_assets import AVATAR
+from app.service.emotion_console import EmotionConsole
 from app.api.companionship import companion_routes
 from app.api.memory import memory_routes
 from app.api.delegations import delegation_routes
-from app.api.routes import routes, settings_auth
+from app.api.routes import bearer, routes, settings_auth
 from app.api.runtime import runtime_routes
 from app.api.settings import settings_routes
 from app.api.qq_events import message as qq_message
@@ -48,8 +57,10 @@ def worker(replies, stop: Event):
             stop.wait(1)
 
 
-def create_app(settings: Settings | None = None, *, model=None, start_worker=True, external_adapter=None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, model=None, start_worker=True, external_adapter=None, pet_studio=False) -> FastAPI:
     settings = settings or Settings.load()
+    if pet_studio and (start_worker or settings.qq_app_id or settings.qq_app_secret):
+        raise ValueError('开发桌宠需要关闭工作线程和 QQ 渠道')
     engine, sessions = connect(settings.database_url)
     gateway = model or Kimi(settings.base_url, settings.api_key, settings.model)
     qq_client = QQClient(settings.qq_app_id, settings.qq_app_secret) if settings.qq_app_id else None
@@ -59,7 +70,10 @@ def create_app(settings: Settings | None = None, *, model=None, start_worker=Tru
     replies = ReplyService(sessions, gateway, qq_client,registry=registry,delegations=delegated)
 
     archives = MemoryArchives(sessions)
+    preferences = MemoryEngine(sessions, settings.qq_app_id)
     window = PetWindow(settings.pet_directory)
+    studio = PetExpressions(sessions) if pet_studio else None
+    desktop = Desktop(sessions, settings.qq_app_id, window, expressions=studio)
     scheduler = CompanionScheduler(sessions,chat,qq_client,window,settings.qq_app_id)
     perception = Perception(sessions,settings.qq_app_id,LocalScreen(),gateway)
 
@@ -78,6 +92,27 @@ def create_app(settings: Settings | None = None, *, model=None, start_worker=Tru
                 if revision not in SERVICE_SCHEMAS:
                     raise RuntimeError("Run alembic upgrade head before starting the service")
                 app.state.schema_revision = revision
+            if revision in {"0011_emotion_console", "0012_emotion_dialogue"} and not getattr(app.state, "emotion_routes", False):
+                console = EmotionConsole(sessions, environment=getattr(app.state, "emotion_environment", "production"))
+                console.pet_lab_available = revision == '0012_emotion_dialogue'
+                console.dialogue_available = revision == "0012_emotion_dialogue"
+                app.include_router(emotion_routes(console, bearer(settings.admin_token, monitors), edit_settings,
+                                                  AVATAR / "desktop/right-peek.png"))
+                app.state.emotion_routes = True
+                app.openapi_schema = None
+            if revision == "0012_emotion_dialogue" and replies.runtime.emotions is None:
+                replies.runtime.emotions = EmotionEvents(sessions)
+                chat.emotions = preferences.emotions = replies.runtime.emotions
+                lab_studio = studio or PreviewExpressions(sessions)
+                lab_desktop = desktop
+                if not studio:
+                    desktop.expressions = PetExpressions(sessions, live=True)
+                    lab_desktop = PreviewDesktop(lab_studio, PetWindow(settings.pet_directory.parent / 'emotion-preview'))
+                    app.include_router(desktop_routes(lab_desktop, edit_settings, preview=True))
+                app.state.dialogue_lab = DialogueLab(sessions, gateway, lab_studio, public_persona=not pet_studio)
+                app.include_router(pet_expression_routes(lab_studio, lab_desktop, edit_settings, AVATAR, preview=not pet_studio))
+                app.include_router(dialogue_routes(replies.runtime.emotions, app.state.dialogue_lab, edit_settings))
+                app.openapi_schema = None
             if start_worker:
                 for thread in threads:
                     thread.start()
@@ -89,6 +124,8 @@ def create_app(settings: Settings | None = None, *, model=None, start_worker=Tru
                     await asyncio.to_thread(thread.join)
             if qq_client:
                 qq_client.close()
+            if getattr(app.state, 'dialogue_lab', None):
+                app.state.dialogue_lab.shutdown()
             perception.clear()
             gateway.close()
             engine.dispose()
@@ -100,9 +137,9 @@ def create_app(settings: Settings | None = None, *, model=None, start_worker=Tru
     app.include_router(routes(chat, settings.ingest_token, settings.admin_token, monitors, settings.settings_token))
     tasks = RuntimeTasks(sessions, registry, gateway, delegated)
     app.include_router(delegation_routes(delegated,edit_settings))
-    app.include_router(memory_routes(MemoryEngine(sessions,settings.qq_app_id),archives,edit_settings))
+    app.include_router(memory_routes(preferences,archives,edit_settings))
     app.include_router(companion_routes(scheduler,perception,edit_settings,settings.admin_token,monitors))
-    app.include_router(desktop_routes(Desktop(sessions,settings.qq_app_id,window),edit_settings))
+    app.include_router(desktop_routes(desktop,edit_settings))
     app.include_router(runtime_routes(chat, tasks, settings.admin_token, monitors, edit_settings))
     app.include_router(settings_routes(AgentSettings(sessions, settings.qq_app_id), edit_settings))
     return app

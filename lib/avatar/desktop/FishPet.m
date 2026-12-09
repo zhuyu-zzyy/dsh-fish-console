@@ -267,7 +267,7 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
   config.websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];
   config.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;
 #ifdef FISH_STANDALONE
-  [config.userContentController addUserScript:[[WKUserScript alloc] initWithSource:@"window.fishIndependent = true"
+  [config.userContentController addUserScript:[[WKUserScript alloc] initWithSource:@"window.fishIndependent = true; window.fishEmotionStudio = true"
       injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
 #endif
   [config setURLSchemeHandler:self forURLScheme:@"fishpet"];
@@ -279,10 +279,14 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
                                   styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
                                     backing:NSBackingStoreBuffered
                                       defer:NO];
-  self.panel.title = @"小肥鱼桌宠";
+  self.panel.title = @"小肥鱼 · 情绪开发桌宠";
   self.panel.delegate = self;
   self.panel.releasedWhenClosed = NO;
   self.panel.level = NSFloatingWindowLevel;
+#ifdef FISH_STANDALONE
+  // The private visual-test window lets mouse events pass through to the app beneath it.
+  if ([petDefaults() integerForKey:@"VisualTestWindow"]) self.panel.ignoresMouseEvents = YES;
+#endif
   self.panel.opaque = NO;
   self.panel.backgroundColor = NSColor.clearColor;
   self.panel.hasShadow = NO;
@@ -339,6 +343,17 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
         dispatch_async(dispatch_get_main_queue(), ^{
 #ifdef FISH_STANDALONE
           NSString *op = msg[@"kind"];
+          if ([op isEqual:@"studioSnapshot"]) {
+            NSString *geometry = NSProcessInfo.processInfo.environment[@"FISH_PET_GEOMETRY"];
+            if (!geometry || !self.panel.visible) return;
+            NSString *path = [geometry.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"preview.png"];
+            [self.web takeSnapshotWithConfiguration:nil completionHandler:^(NSImage *image, NSError *error) {
+              if (error || !image) return;
+              NSBitmapImageRep *bitmap = [NSBitmapImageRep imageRepWithData:image.TIFFRepresentation];
+              [[bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:path atomically:YES];
+            }];
+            return;
+          }
           if ([op isEqual:@"hide"]) { [self.panel orderOut:nil]; return; }
           if ([op isEqual:@"recall"]) {
             NSRect bounds = NSScreen.mainScreen.visibleFrame;
@@ -384,7 +399,7 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
   NSSet *scripts = [NSSet setWithArray:@[
     @"desktop/pet.html", @"desktop/pet.css", @"desktop/pet.js", @"desktop/right-peek.png", @"controller.js", @"actions.js", @"voice.js",
 #ifdef FISH_STANDALONE
-    @"desktop/independent.js",
+    @"desktop/independent.js", @"expression-engine.js",
 #endif
     @"speech-text.js", @"cues.js", @"renderer.js", @"core.js", @"scenes.js", @"idle-rotation.js", @"purism.wasm"
   ]];

@@ -88,6 +88,15 @@ class Kimi:
         except (ValueError, KeyError, TypeError, AttributeError) as error:
             raise ModelFailure("gateway_invalid_stream") from error
 
+    def appraise(self, messages, schema, output_limit, timeout, control=None):
+        payload = {"model": self.model, "messages": messages, "stream": False, "reasoning_effort": "low",
+                   "max_tokens": output_limit, "response_format": {"type": "json_schema",
+                   "json_schema": {"name": "emotion_advice", "strict": True, "schema": schema}}}
+        try:
+            return asyncio.run(asyncio.wait_for(guarded(self._request(payload), control), timeout=timeout))
+        except (httpx.HTTPError, TimeoutError, ValueError, KeyError, TypeError, AttributeError) as error:
+            raise ModelFailure("emotion_gateway_unavailable") from error
+
     async def _request(self, payload):
         decoder = Decoder(self.model)
         async with httpx.AsyncClient(**self.options) as client:

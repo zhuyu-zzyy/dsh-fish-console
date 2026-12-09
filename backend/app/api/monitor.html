@@ -25,7 +25,7 @@ main{margin:22px auto}.card{background:var(--card);border:1px solid var(--line);
 [hidden]{display:none!important}@media(max-width:700px){.grid{grid-template-columns:1fr}header{padding-top:16px}.card{padding:13px}}
 </style></head>
 <body>
-<header><div><h1>小肥鱼 · 对话监控</h1><small id="runtime"></small></div><nav><a href="/settings">陪伴设置与桌宠</a> <button id="logout" hidden>退出监控</button></nav></header>
+<header><div><h1>小肥鱼 · 对话监控</h1><small id="runtime"></small></div><nav><a id="emotionLink" href="/emotions" hidden>情绪与心情</a> <a href="/settings">陪伴设置与桌宠</a> <button id="logout" hidden>退出监控</button></nav></header>
 <main>
 <form id="login" class="card" hidden><label>后台访问令牌<input type="password" autocomplete="off" id="key" required></label><label class="remember"><input type="checkbox" id="remember">保持登录 30 天</label><button>查看会话</button></form>
 <details id="privatePanel" hidden><summary>查看私聊及本机任务原文</summary>
@@ -45,6 +45,7 @@ main{margin:22px auto}.card{background:var(--card);border:1px solid var(--line);
 
 const el = id => document.getElementById(id);
 fetch("/health", {cache: "no-store"}).then(r => r.json()).then(info => {
+  el("emotionLink").hidden = !["0011_emotion_console","0012_emotion_dialogue"].includes(info.schema_revision);
   if (info.build && info.schema_revision) {
     el("runtime").textContent = "服务构建 " + info.build.slice(0, 12) + " · 数据库 " + info.schema_revision;
   }

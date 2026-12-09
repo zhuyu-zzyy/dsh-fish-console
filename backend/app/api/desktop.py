@@ -7,7 +7,7 @@ from app.schemas.desktop import Action, AppearanceEdit, LegacyAppearance, PetEdi
 from app.service.desktop import DesktopConflict
 
 
-def desktop_routes(desktop, authorize_settings):
+def desktop_routes(desktop, authorize_settings, *, preview=False):
     router = APIRouter()
     admin = APIRouter(
         prefix="/v1/settings/desktop", dependencies=[Depends(authorize_settings)]
@@ -43,7 +43,7 @@ def desktop_routes(desktop, authorize_settings):
         if scheme.lower() != "bearer" or not desktop.window.authenticated(value):
             raise HTTPException(401, "invalid_desktop_key")
 
-    live = APIRouter(prefix="/v1/desktop", dependencies=[Depends(device)])
+    live = APIRouter(prefix="/v1/preview-desktop" if preview else "/v1/desktop", dependencies=[Depends(device)])
 
     @live.put("/appearance")
     def appearance(edit: AppearanceEdit):
@@ -71,6 +71,7 @@ def desktop_routes(desktop, authorize_settings):
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
         )
 
-    router.include_router(admin)
+    if not preview:
+        router.include_router(admin)
     router.include_router(live)
     return router

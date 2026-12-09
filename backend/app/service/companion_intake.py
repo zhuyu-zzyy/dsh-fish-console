@@ -14,7 +14,7 @@ KEYWORDS = {
 }
 
 
-def on_owner_message(db, audit, msg):
+def on_owner_message(db, audit, msg, on_answer=None):
     if not audit.owner_match or not audit.official_direct or msg.role != "user":
         return
     row = companionship.policy(db, lock=True)
@@ -52,6 +52,10 @@ def on_owner_message(db, audit, msg):
                 )
         elif t.state == "waiting" and t.dispatched and min(msg.sent_at, msg.received_at) >= t.dispatched:
             t.state = "answered"
+            if (on_answer and opts.enabled and row.owner == audit.principal_id and row.generation == audit.owner_generation
+                    and min(msg.sent_at, msg.received_at) >= row.changed and not cancel):
+                on_answer()
+                on_answer = None
             if t.run_id:
                 runtime.emit(
                     db, t.run_id, "companion.state", task_id=t.id, state=t.state, target=t.target

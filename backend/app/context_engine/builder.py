@@ -5,7 +5,7 @@ from app.schemas.sources import Turn
 from . import budget
 from .policies import Policy
 from .processors import compressor, deduplicator, isolation, resolver, selector
-from .providers import history, knowledge, memory, task_state, tools
+from .providers import emotion, history, knowledge, memory, task_state, tools
 from .schemas import ContextBundle, Item
 from .tokenizer import upper_estimate
 
@@ -25,7 +25,7 @@ def render(item: Item, *, quoted_in_history: bool = True) -> dict[str, str]:
 
 
 def build(turn: Turn, persona: str, persona_version: str, policy: Policy = Policy(),
-          estimate: Callable | None = None) -> ContextBundle:
+          estimate: Callable | None = None, *, emotion_snapshot=None) -> ContextBundle:
     cap = policy.input_cap(turn.kind)
     current = history.item(turn.current)
     system = {"role": "system", "content": persona}
@@ -42,6 +42,15 @@ def build(turn: Turn, persona: str, persona_version: str, policy: Policy = Polic
     if required_cost > cap:
         raise budget.BudgetExceeded("current_message_exceeds_budget")
     remaining = cap - required_cost
+    optional = []
+    if emotion_snapshot is not None:
+        item, hint_cost = emotion.message(emotion_snapshot)
+        if hint_cost <= remaining:
+            with_hint, hint_method = budget.measure([system, item, current_message], cap, estimate)
+            if with_hint <= cap:
+                optional.append(item)
+                required_cost, method = with_hint, hint_method
+                remaining = cap - required_cost
     for candidate in ranked:
         cost = upper_estimate([render(candidate)]) - 16
         chosen = candidate
@@ -56,7 +65,7 @@ def build(turn: Turn, persona: str, persona_version: str, policy: Policy = Polic
 
     def assemble():
         ordered = sorted(selected, key=lambda i: (i.line is not None, i.seq))
-        return [system, *(render(i) for i in ordered), current_message]
+        return [system, *optional, *(render(i) for i in ordered), current_message]
 
     messages = assemble()
     count, method = budget.measure(messages, cap, estimate) if selected else (required_cost, method)
@@ -69,5 +78,6 @@ def build(turn: Turn, persona: str, persona_version: str, policy: Policy = Polic
         "room_id": turn.current.room_id, "cutoff_seq": current.seq, "persona_version": persona_version,
         "included": keys, "compressed": [k for k in shortened if k in keys],
         "omitted": [i.key for i in ranked if i.key not in keys], "estimated_tokens": count,
+        **({"emotion_tokens_upper": hint_cost} if optional else {}),
         "token_method": method, "input_cap": cap,
     })

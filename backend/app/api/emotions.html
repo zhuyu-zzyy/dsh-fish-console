@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>情绪与心情 · 小肥鱼</title>
+<link rel="stylesheet" href="/assets/emotions.css"><script src="/assets/browser-session.js"></script>
+<script defer src="/assets/emotions.js"></script><script defer src="/assets/emotion-life.js"></script></head>
+<body><header class="top"><div class="wrap bar"><span class="brand"><span class="fishmark" aria-hidden="true">◒</span>小肥鱼 <small>陪伴控制台</small></span>
+<nav><a href="/admin?channel=qq">对话监控</a><a href="/settings">陪伴设置</a><a aria-current="page" href="/emotions">情绪与心情</a></nav></div></header>
+<main class="wrap"><div class="heading bar"><div><h1>情绪与心情</h1><p id="subtitle">正在读取当前会话的情绪状态…</p></div>
+<div class="badges"><span id="environment" hidden></span><span id="engineState" hidden></span></div></div>
+<p id="notice" role="status" hidden></p><section class="card" id="auth" hidden><h2>登录小肥鱼控制台</h2><p>双击本机启动器，或从已登录的监控主页进入。</p><a href="/admin?channel=qq">返回监控主页</a></section>
+<section id="app" hidden><div class="toolbar bar"><div class="segment" aria-label="显示模式">
+<button id="dailyTab" aria-pressed="true">日常陪伴</button><button id="advancedTab" aria-pressed="false">高级管理</button></div>
+<div class="actions"><label for="scope">会话范围</label><select id="scope"></select><button id="refresh" title="刷新状态">刷新</button></div></div>
+<div id="noScope" class="card empty" hidden></div>
+<section id="daily"><div class="hero"><div class="heroText"><span class="overline" id="scopeLabel"></span><h2 id="mood"></h2><p id="narrative"></p>
+<div class="pills" id="signals"></div><small id="dailyLife" hidden></small></div><div class="portrait"><img src="/assets/emotion-fish.png" alt="小鱼的静态角色立绘"></div></div>
+<div class="twocol" id="dailyDetails"><section class="card"><div class="bar"><h2>最近 24 小时</h2><small>心情变化</small></div>
+<div class="chart" id="dailyChart"></div></section><section class="card"><h2>最近的情绪故事</h2><ol id="stories" class="timeline"></ol></section></div>
+<p id="limited" class="footnote" hidden>只读视图仅展示管理员授权的群聊概览。</p></section>
+<section id="advanced" hidden><div class="bar sectiontitle"><div><h2>当前状态</h2><p id="scopeMeta"></p></div><button id="openLab" class="primary">打开模拟实验室</button></div>
+<div class="twocol"><section class="card"><div class="bar"><h3>连续情绪坐标</h3><small>−1 至 +1</small></div><div id="axes"></div></section>
+<section class="card"><h3>即时强度与自然衰减</h3><div id="decay"></div><details><summary>查看状态快照</summary><pre id="snapshot"></pre></details></section></div>
+<section class="card"><div class="bar sectiontitle"><div><h3>变化记录</h3><p>实点为事件发生后的观测，虚线为按时间推算的状态。</p></div>
+<div class="actions"><select id="range" aria-label="历史范围"><option value="24">最近 24 小时</option><option value="6">最近 6 小时</option><option value="168">最近 7 天</option><option value="custom">自定义时间</option></select></div></div>
+<form id="timeForm" class="actions" hidden><label>起点 <input type="datetime-local" id="start" required></label><label>终点 <input type="datetime-local" id="end" required></label><button>查询</button></form>
+<div id="historyChart" class="chart"></div><details><summary>情绪事件与原因</summary><ol id="events" class="timeline"></ol></details></section>
+<div class="twocol"><section class="card"><div class="bar"><h3>角色情绪性格</h3><small id="profileRev"></small></div>
+<p>同一角色的所有会话共享这七项参数。</p><form id="traitsForm"><div id="traits"></div><div class="actions">
+<button class="primary" id="saveTraits">保存参数</button><button type="button" id="undoTraits">取消修改</button><button type="button" id="defaultTraits">恢复默认值</button></div></form></section>
+<section class="card"><h3>引擎与会话管理</h3><div class="manage"><div><strong>情绪引擎</strong><p>暂停后冻结实际状态并停止接收事件。</p></div><button id="toggle"></button></div>
+<div class="manage"><div><strong>本范围的状态</strong><p>重置到角色基准，历史仍可查阅。</p></div><button id="reset">重置状态</button></div>
+<div class="manage" id="shareRow" hidden><div><strong>授权只读监控</strong><p>仅共享这个群的粗略状态。</p></div><button id="share"></button></div>
+<details id="dataUse" hidden><summary>会话情绪数据授权</summary><p>只对保存后收到的新消息生效。</p>
+<label><input type="checkbox" id="useDerive"> 分析当前消息</label>
+<label><input type="checkbox" id="usePersist"> 保存此会话的派生情绪</label>
+<label><input type="checkbox" id="usePet"> 允许选中此会话的本机桌宠表现已保存的情绪</label>
+<label><input type="checkbox" id="useSemantic"> 复杂消息可发给 Kimi 分类</label>
+<label><input type="checkbox" id="useExpression"> 回复可使用本会话的情绪摘要</label>
+<button id="saveUse">保存本会话授权</button><small id="useStatus" role="status"></small></details>
+<form id="debugForm"><h4>临时调试覆盖</h4><p>只覆盖控制台的主要表现，自然状态继续独立计算。</p><div class="actions"><select id="debugExpression" aria-label="调试表现"></select><label><input id="minutes" type="number" required min="1" max="60" value="5"> 分钟</label><button>应用覆盖</button></div></form>
+<div class="actions"><small id="debugState"></small><button id="cancelDebug" hidden>撤销覆盖</button></div></section></div>
+<section class="card"><h3>管理操作审计</h3><div class="auditcols"><div><h4>当前会话</h4><ol id="scopeAudit" class="timeline"></ol></div><div><h4>引擎与角色</h4><ol id="roleAudit" class="timeline"></ol></div></div></section></section>
+</section></main>
+<dialog id="lab"><div class="bar"><div><small class="overline">独立模拟</small><h2>情绪实验室</h2></div><button id="closeLab">关闭</button></div>
+<div class="segment" id="labModes" hidden><button type="button" id="eventMode" aria-pressed="true">事件推演</button><button type="button" id="chatMode" aria-pressed="false">对话实验</button><button type="button" id="lifeMode" aria-pressed="false">长期节律</button><button type="button" id="petMode" aria-pressed="false" hidden>Live2D 桌宠</button></div>
+<section id="petPanel" hidden><div class="bar"><h3>开发桌宠</h3><span id="petConnection"></span></div>
+<div class="actions"><button id="petOpen">打开开发桌宠</button><button id="petRecall">找回完整窗口</button><button id="petClose">关闭窗口</button><button id="petRefresh">刷新状态</button></div>
+<div class="labgrid"><section><h3>表情与过渡</h3><label>即时表现<select id="petFace"></select></label><label>表达强度<input id="petForce" type="range" min="0" max="1" step=".05" value=".85"><output id="petForceValue">0.85</output></label><button id="petPose">预览表情</button>
+<label>连续事件<select id="petStimulus"></select></label><button id="petEvent">施加一次事件</button>
+<label>推进分钟<input id="petMinutes" type="number" min="0" max="1440" value="10"></label><div class="actions"><button id="petAdvance">推进时间</button><button id="petReset">回到自然状态</button></div>
+<button class="primary" id="petStop">停止预览并恢复</button><ol id="petTimeline" class="timeline"></ol></section>
+<section><h3>窗口与资源</h3><label>场景<select id="petScene"><option value="auto">自动轮换</option><option value="main">聊天立姿</option><option value="swing">荡秋千</option><option value="eat_rice">吃白米饭</option><option value="sleep">躺床睡觉</option></select></label>
+<label><input type="checkbox" id="petReduced"> 减弱动态效果</label><label><input type="checkbox" id="petVoice"> 允许开发桌宠本机朗读</label><button id="petSave">应用到开发窗口</button>
+<label><input type="checkbox" id="petFollow"> 允许当前开发陪伴主会话驱动表情</label><button id="petGrant">保存会话授权</button>
+<details id="petAssets"><summary>查看模型参数、表情和动作</summary><div id="petResourceList"></div></details><details id="petFrame"><summary>开发窗口当前采用的参数</summary><p id="petLiveValues">等待窗口首帧。</p></details></section></div><p id="petStatus" role="status"></p></section><section id="eventPanel"><p>这里使用合成事件和模拟时间。实验结果只在当前浏览器标签页展示。</p>
+<div class="labgrid"><section><h3>事件序列</h3><label>合成事件<select id="labKind"></select></label>
+<div class="actions"><label>第几分钟<input id="stepMin" type="number" min="0" max="10080" value="0"></label><label>事件强度<input id="stepStrength" type="number" min="0" max="1" step=".05" value=".85"></label></div>
+<button id="addStep">加入序列</button><ol id="steps" class="timeline"></ol>
+<label>推演至第几分钟<input id="until" type="number" min="0" max="10080" value="15"></label><div class="actions"><button id="simulate" class="primary">运行模拟</button><button id="clearLab">清空实验</button></div></section>
+<section><h3>实验结果</h3><div id="labResults" aria-live="polite" class="empty">运行模拟后，可比较即时情绪与整体心情。</div></section></div>
+<h3>16 种表现预览</h3><p>下列预览使用默认性格和固定合成输入。</p><div id="previews"></div><div id="previewDetail" aria-live="polite"></div><p id="labNotice" role="status"></p></section>
+<section id="lifePanel" hidden>
+<h3>长期节律实验室</h3>
+<div class="lifeFields"><label>模拟时长<select id="lifeDays"><option value="1">24 小时</option><option value="7">7 天</option><option value="30">30 天</option></select></label>
+<label>起点（带时区）<input id="lifeStart" type="text" value="2026-12-09T06:00:00+08:00"></label>
+<label>随机种子<input id="lifeSeed" type="number" min="0" max="2147483647" value="42"></label>
+<label>模拟活动<select id="lifeScenario"><option value="routine">日常事件</option><option value="idle">一直空闲</option><option value="activity">连续任务</option><option value="praise">重复赞美</option><option value="failure">连续失败</option></select></label></div>
+<details><summary>角色作息及可选事件来源</summary><label><input type="checkbox" id="lifeEnabled"> 启用开发角色作息</label>
+<label>时区<input id="lifeZone" value="Asia/Shanghai"></label><div class="actions" id="lifeTimes"></div>
+<button id="lifeSave">保存角色作息</button><p>实验默认预览作息。保存后，开关才作用于开发角色。</p>
+<div id="lifeSources" hidden><label><input type="checkbox" id="lifeMemory"> 本人确认偏好时产生情绪事件</label>
+<label><input type="checkbox" id="lifeAnswer"> 本人回答已授权回访时产生情绪事件</label><button id="lifeSourceSave">保存此会话授权</button></div></details>
+<details><summary>组合事件与重启</summary><div class="actions"><label>事件<select id="lifeKind"></select></label>
+<label>第几分钟<input id="lifeMinute" type="number" min="0" value="60"></label>
+<label>次数<input id="lifeCount" type="number" min="1" max="120" value="1"></label>
+<label>间隔（分）<input id="lifeInterval" type="number" min="0" value="2"></label><button id="lifeAdd">加入</button><button id="lifeClear">清空序列</button></div>
+<ol id="lifeSteps"></ol><label>模拟重启于第几分钟<input id="lifeRestart" type="number" min="0" placeholder="可选"></label></details>
+<div class="actions"><label><input type="checkbox" id="lifeSimEnabled" checked> 实验应用作息</label>
+<label>推进至第几分钟<input id="lifeUntil" type="number" min="0" placeholder="默认完整时段"></label><button id="lifeRun" class="primary">运行长期模拟</button></div>
+<p id="lifeNotice" role="status"></p><div id="lifeResults" hidden><div id="lifeStats" class="actions"></div>
+<figure class="lifeFigure"><figcaption>持续心情、即时情绪强度与模拟活力</figcaption><div id="lifePlot"></div></figure>
+<label>查看时间点<input type="range" id="lifeCursor" min="0" value="0"></label><p id="lifePoint"></p>
+<div class="actions" id="lifeNative"><button id="lifePet">在开发桌宠预览时间点</button><button id="lifePetStop">结束桌宠预览</button></div>
+<details><summary>查看事件作用与模拟场景切换记录</summary><div class="labgrid"><div><h4>事件与实际变化</h4><ol class="lifeScroll" id="lifeEffects"></ol></div>
+<div><h4>模拟空闲窗口切换</h4><ol class="lifeScroll" id="lifeScenes"></ol></div></div></details></div></section>
+<section id="chatPanel" hidden><p>用合成消息观察小鱼的语气。实验最多 12 轮，关闭实验或 15 分钟到期后清除。</p>
+<div class="actions"><label>起始状态<select id="chatPreset"></select></label><label>同句对比<select id="chatCompare"><option value="">关闭对比</option></select></label><button id="chatNew">重新开始</button></div>
+<label for="chatText">合成消息</label><textarea id="chatText" rows="2" maxlength="320" placeholder="例如：小鱼，你做得真好！"></textarea>
+<div class="labOptions"><label><input type="checkbox" id="chatConsent"> 允许把本实验输入、实验内对话和公开角色发给开发 Kimi 网关</label>
+<label><input type="checkbox" id="chatSemantic" checked> 复杂语义允许额外评估一次，只发送当前输入</label><div id="petPair" hidden><label><input type="checkbox" id="pairCheck"> 在开发桌宠展示本轮合成对话</label><label>展示哪一条回复<select id="pairSide"><option value="primary">当前实验</option><option value="comparison">同句对比</option></select></label></div></div>
+<div class="actions"><button class="primary" id="chatSend">发送合成消息</button><span id="chatStatus" role="status"></span></div>
+<div id="chatTurns" aria-live="polite"></div></section></dialog>
+</body></html>

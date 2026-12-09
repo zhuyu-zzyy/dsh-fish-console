@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fish-companion-backend"
-version = "1.1.0a1"
+version = "1.1.2"
 description = "小肥鱼陪伴聊天后端"
 requires-python = ">=3.11"
 dependencies = [
@@ -26,7 +26,7 @@ test = ["pytest>=8,<10"]
 include = ["app*"]
 
 [tool.setuptools.package-data]
-"app.api" = ["monitor.html", "settings.html", "*.js"]
+"app.api" = ["*.html", "*.js", "*.css"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

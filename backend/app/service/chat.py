@@ -18,6 +18,7 @@ class ChatService:
     def __init__(self, sessions, qq_app_id=""):
         self.sessions = sessions
         self.qq_app_id = qq_app_id
+        self.emotions = None
 
     def receive(self, event: InboundMessage) -> Receipt:
         if event.message_id.startswith("fish-reply/"):
@@ -116,7 +117,11 @@ class ChatService:
         if official and not control_request:
             extract(db, audit, msg)
             if audit.owner_match:
-                on_owner_message(db,audit,msg)
+                on_answer = None
+                if self.emotions:
+                    def on_answer():
+                        self.emotions.optional_signal(db, run, 'companion_answer', msg.id, msg.received_at)
+                on_owner_message(db, audit, msg, on_answer)
         jobs.transition(db, run, status)
         return Receipt(conversation_id=room.id, message_id=msg.id, run_id=run.id, status=status)
 

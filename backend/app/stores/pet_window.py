@@ -41,6 +41,15 @@ def device_key(path, create=False):
         return key.read(128).strip()
 
 
+def window_url(directory):
+    path = Path(directory).resolve()
+    if path in {ROOT / ".runtime/desktop", ROOT / ".runtime/emotion-preview"}:
+        return "http://127.0.0.1:18764"
+    if path == ROOT / ".runtime/pet5":
+        return "http://127.0.0.1:18787"
+    raise ValueError("未知的桌宠数据目录")
+
+
 class PetWindow:
     def __init__(self, directory):
         self.directory = Path(directory)
@@ -69,6 +78,7 @@ class PetWindow:
     def action(self, action):
         if sys.platform != "darwin":
             raise ValueError("桌宠窗口仅支持 macOS")
+        base = window_url(self.directory)
         private_directory(self.directory)
         with (self.directory / "launch.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
@@ -84,6 +94,7 @@ class PetWindow:
                         sys.executable,
                         "-B",
                         str(ROOT / "scripts/desktop_pet.py"),
+                        "--url", base,
                         "--directory",
                         str(self.directory),
                     ],

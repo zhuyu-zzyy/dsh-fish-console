@@ -13,9 +13,9 @@ import tempfile
 from urllib.parse import urlparse
 
 import httpx
-from app.core.desktop_assets import AVATAR
+from app.core.desktop_assets import AVATAR, BACKEND
 from app.schemas.desktop import Appearance
-from app.stores.pet_window import device_key, private_directory
+from app.stores.pet_window import device_key, private_directory, window_url
 from build_pet import native_binary
 
 
@@ -23,6 +23,7 @@ class DesktopHost:
     def __init__(self, directory, url):
         self.directory = directory
         self.url = url
+        self.prefix = '/v1/preview-desktop' if directory.name == 'emotion-preview' else '/v1/desktop'
         self.options = Appearance()
         self.cache = directory / "appearance.json"
         if self.cache.is_file():
@@ -37,6 +38,7 @@ class DesktopHost:
         self.audio = {}
         self.view = {}
         self.geometry = {}
+        self.expression_metrics = {}
         self.metrics = {
             "captions": 0,
             "last_run": None,
@@ -93,12 +95,14 @@ class DesktopHost:
     async def follow(self):
         while self.visible and not self.exit.is_set():
             try:
-                async with self.client.stream("GET", "/v1/desktop/live") as feed:
+                async with self.client.stream("GET", self.prefix + "/live") as feed:
                     feed.raise_for_status()
                     async for line in feed.aiter_lines():
                         data = json.loads(line)
                         if data["kind"] == "bind":
                             await self.bind(data)
+                        elif self.connected and data["kind"] == "expression":
+                            await self.send("expression", **{k:v for k,v in data.items() if k!="kind"})
                         elif (
                             self.connected
                             and data["kind"] == "activity"
@@ -179,7 +183,7 @@ class DesktopHost:
                     {**self.options.model_dump(), **changes}
                 )
                 res = await self.client.put(
-                    "/v1/desktop/appearance",
+                    self.prefix + "/appearance",
                     json={
                         "revision": self.revision,
                         "appearance": updated.model_dump(),
@@ -238,6 +242,8 @@ class DesktopHost:
                 await self.visibility(False)
             elif msg.get("generation") != self.generation:
                 continue
+            elif kind == "expressionMetrics":
+                self.expression_metrics = msg["metrics"]
             elif kind == "view":
                 self.view = {
                     k: msg["view"][k]
@@ -299,9 +305,12 @@ class DesktopHost:
                 self.exit.set()
             elif op == "stopSpeech":
                 await self.send("control", name="stopSpeech", id="stop")
+            elif op == "studioSnapshot" and self.directory.name != 'desktop' and self.visible and self.connected:
+                await self.send("studioSnapshot")
             elif op != "status":
                 return
             await self.send("geometry")
+            await self.send("expressionMetrics")
             result = dict(
                 opened=not self.exit.is_set(),
                 ready=self.ready.is_set(),
@@ -311,6 +320,7 @@ class DesktopHost:
                 geometry=self.geometry,
                 view=self.view,
                 metrics=self.metrics,
+                expression=self.expression_metrics,
             )
             writer.write((json.dumps(result) + "\n").encode())
             await writer.drain()
@@ -382,12 +392,9 @@ class DesktopHost:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--directory", type=Path, required=True)
-    parser.add_argument("--url", default="http://127.0.0.1:18764")
+    parser.add_argument("--url", required=True)
     args = parser.parse_args()
-    if (
-        urlparse(args.url).hostname != "127.0.0.1"
-        or urlparse(args.url).scheme != "http"
-    ):
+    if args.url != window_url(args.directory):
         parser.error("requires local backend")
     os.umask(0o077)
     private_directory(args.directory)

@@ -12,6 +12,7 @@ MODULES = (
     "cues.js",
     "idle-rotation.js",
     "renderer.js",
+    "expression-engine.js",
     "scenes.js",
     "speech-text.js",
     "voice.js",

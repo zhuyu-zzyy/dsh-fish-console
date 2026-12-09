@@ -188,6 +188,7 @@ def view(row, with_source=False):
 class MemoryEngine:
     def __init__(self, sessions, app_id):
         self.sessions, self.app_id = sessions, app_id
+        self.emotions = None
 
     def state(self):
         with self.sessions.begin() as db:
@@ -283,6 +284,7 @@ class MemoryEngine:
             row = db.get(Preference, id)
             if not row or row.version != edit.version or row.state == "deleted":
                 raise MemoryProblem("记录已变化或已删除")
+            previous_state = row.state
             if edit.action == "delete":
                 row.state = "deleted"
                 row.source = {
@@ -311,4 +313,6 @@ class MemoryEngine:
                 row.source = {**row.source, "confirmed_by": "operator", "confirmed_at": now().isoformat()}
             row.updated = now()
             row.version += 1
+            if self.emotions and previous_state in {'candidate', 'automatic'} and row.state == 'confirmed':
+                self.emotions.memory_confirmation(db, row, g)
             return view(row)

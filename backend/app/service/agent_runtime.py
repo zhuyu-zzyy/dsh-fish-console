@@ -63,6 +63,7 @@ class AgentRuntime:
         self.registry = registry or ToolRegistry()
         self.delegations = delegations
         self.executor = ToolExecutor(delegations)
+        self.emotions = None
 
     def authorized(self, db, run):
         audit, version, denied = identity.authorize(db, run)
@@ -224,6 +225,8 @@ class AgentRuntime:
         return value
 
     def infer(self, run_id, lease, number, control):
+        if self.emotions:
+            self.emotions.prepare(self, run_id, lease, number, control)
         with self.sessions.begin() as db:
             run = jobs.owned(db, run_id, lease)
             if not run:
@@ -289,6 +292,8 @@ class AgentRuntime:
         if recalled:
             audit.memory_decision = "authorized_scoped_recall"
 
+        emotion_snapshot = self.emotions.snapshot(db, run) if self.emotions else None
+
         def assemble(definitions):
             extra = sum(len(json.dumps(x, ensure_ascii=False).encode()) + 16 for x in [*definitions, *prior])
             input_limit = min(cap, step.reserved - 1) - extra
@@ -299,6 +304,7 @@ class AgentRuntime:
                 persona,
                 f"{version.role_id}@{version.revision}",
                 Policy(direct_input=input_limit, group_input=input_limit),
+                emotion_snapshot=emotion_snapshot,
                 estimate=lambda messages: self.estimate(messages, audit, control, features),
             )
             return bundle, extra
@@ -366,6 +372,8 @@ class AgentRuntime:
             runtime.state(db, task, "completed")
             jobs.enqueue_delivery(db, run, answer.text)
             runtime.emit(db, run_id, "final.reply", round=number)
+            if self.emotions:
+                self.emotions.terminal(db, run, task)
 
     def queue_calls(self, db, run, task, step, calls, offered):
         if not offered:
@@ -471,3 +479,5 @@ class AgentRuntime:
         )
         runtime.state(db, task, state, code)
         jobs.failure(db, run, code, retry)
+        if self.emotions and not retry:
+            self.emotions.terminal(db, run, task)

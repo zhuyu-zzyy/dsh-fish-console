@@ -1,4 +1,5 @@
 """Browser sign-in for the local launcher. The launcher issues tickets outside HTTP."""
+import os
 from fastapi import APIRouter, Body, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 
@@ -6,8 +7,8 @@ from app.service.monitor_sessions import REMEMBER_SECONDS, REVEAL_SECONDS, Monit
 
 
 ADMIN_PATH = "/v1/admin"
-COOKIE_NAME = "fish_monitor_session"
-MANAGER_COOKIE = "fish_settings_session"
+COOKIE_NAME = "fish_monitor_session" + ("_emotion5" if os.getenv("FISH_STUDIO_COOKIES")=="stage5" else "")
+MANAGER_COOKIE = "fish_settings_session" + ("_emotion5" if os.getenv("FISH_STUDIO_COOKIES")=="stage5" else "")
 MANAGER_PATH = "/v1"
 NO_STORE = {"Cache-Control": "no-store"}
 

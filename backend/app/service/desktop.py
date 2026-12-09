@@ -12,13 +12,17 @@ class DesktopConflict(ValueError):
 
 
 class Desktop:
-    def __init__(self, sessions, app_id, window):
+    def __init__(self, sessions, app_id, window, expressions=None):
+        self.expressions = expressions
         self.sessions, self.app_id, self.window = sessions, app_id, window
+
+    def window_state(self):
+        return self.window.status()
 
     def state(self):
         with self.sessions() as db:
             result = desktop.context(db, self.app_id)
-        return {**result, "window": self.window.status()}
+        return {**result, "window": self.window_state()}
 
     def save(self, edit):
         with self.sessions.begin() as db:
@@ -66,6 +70,8 @@ class Desktop:
 class DesktopFeed:
     def __init__(self, service):
         self.service = service
+        self.expression = service.expressions.connection() if service.expressions else None
+        self.studio_only = bool(self.expression and not service.expressions.live)
         self.stamp = None
         self.after = 0
         self.runs = {}
@@ -90,7 +96,7 @@ class DesktopFeed:
                 self.stamp = stamp
                 self.after = desktop.latest(db)
                 self.runs.clear()
-                return [
+                packets = [
                     {
                         "kind": "bind",
                         "revision": ctx["revision"],
@@ -100,6 +106,7 @@ class DesktopFeed:
                         "initial_position": ctx["initial_position"],
                     }
                 ]
+                return self.expression.collect(db, ctx, packets, True) if self.expression else packets
             packets = []
             for item in runtime.events(db, self.after, limit=100):
                 self.after = item["id"]
@@ -107,6 +114,8 @@ class DesktopFeed:
                 # An OS suspend or a stalled client must not turn backlog into speech.
                 if (now() - datetime.fromisoformat(item["at"])).total_seconds() > 5:
                     self.runs.pop(key, None)
+                    continue
+                if self.studio_only and (ctx['options']['source'] != 'home' or kind.startswith('companion.')):
                     continue
                 if kind in {"companion.pet_start","companion.pet_text"}:
                     task=companionship.run_task(db,key)
@@ -123,7 +132,7 @@ class DesktopFeed:
                 ):
                     selected = desktop.permitted_run(db, key, ctx)
                     if not selected and not (
-                        ctx["active"] and ctx["options"]["other_status"]
+                        not self.studio_only and ctx["active"] and ctx["options"]["other_status"]
                     ):
                         continue
                     self.runs[key] = selected
@@ -172,4 +181,4 @@ class DesktopFeed:
                 if state in {"failed", "cancelled", "timed_out", "completed"}:
                     self.runs.pop(key, None)
                 packets.append(event)
-            return packets
+            return self.expression.collect(db, ctx, packets, False) if self.expression else packets

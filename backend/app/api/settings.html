@@ -14,7 +14,7 @@ textarea{min-height:110px;resize:vertical}button{font:inherit;padding:6px 14px;b
 .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}output,pre{white-space:pre-wrap;overflow-wrap:anywhere}#notice{position:sticky;top:0;background:var(--paper);color:var(--accent);display:block}details{margin:10px 0}
 @media(max-width:600px){.row{grid-template-columns:1fr}header{flex-wrap:wrap}}[hidden]{display:none!important}
 .controls,#tabs,.sectionHead{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sectionHead{justify-content:space-between}.controls{margin-bottom:20px}#tabs{justify-content:flex-start;margin:0 0 16px}#tabs [aria-pressed=true],form>button{color:var(--paper);background:var(--accent)}legend{font-weight:600;padding:0 .5em}button:hover{filter:brightness(.94)}button:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-</style></head><body><header><h1>小肥鱼 · 陪伴设置</h1><nav><a href="/admin?channel=qq">对话监控</a><button id="lock" hidden>锁定设置</button></nav></header>
+</style></head><body><header><h1>小肥鱼 · 陪伴设置</h1><nav><a id="emotionLink" href="/emotions" hidden>情绪与心情</a><a href="/admin?channel=qq">对话监控</a><button id="lock" hidden>锁定设置</button></nav></header>
 <main><output id="notice" role="status"></output>
 <section id="login" hidden><form id="unlock"><h2>解锁本机设置</h2><p>在本机双击「启动小肥鱼.command」即可进入，也可使用独立设置令牌。</p><label>设置令牌<input id="key" type="password" autocomplete="off" required></label><button>进入设置</button></form></section>
 <div id="panel" hidden><nav id="tabs" aria-label="设置分类"><button>角色与身份</button><button>陪伴工作区</button><button>DSH 工具</button><button>桌宠</button><button>陪伴记忆</button><button>主动陪伴</button><button>屏幕感知</button></nav>
@@ -83,7 +83,7 @@ async function load(){const prior=el("roleId").value;data=await api();const a=da
  const opts=data.roles.map(r=>[r.id,r.content.label]);options("agentRole",opts,a.role_id);options("roleId",opts,prior||a.role_id);role();binding(data);
  el("room").textContent="工作区 "+data.home.id+" · 固定会话 #"+data.home.session_id;el("homeName").value=data.home.name;el("homeEnabled").checked=data.home.enabled;
  await Promise.all([loadDsh(false),loadPet()]);
- const h=await fetch("/health",{cache:"no-store"}).then(r=>r.json());el("serviceBuild").textContent="小肥鱼 v"+h.version+" · "+h.build.slice(0,12)+" · 数据库 "+h.schema_revision}
+ const h=await fetch("/health",{cache:"no-store"}).then(r=>r.json());el("emotionLink").hidden=!["0011_emotion_console","0012_emotion_dialogue"].includes(h.schema_revision);el("serviceBuild").textContent="小肥鱼 v"+h.version+" · "+h.build.slice(0,12)+" · 数据库 "+h.schema_revision}
 let pet;
 const tabs=[["agentForm","roleForm","binding"],["homeForm"],["dshHeading"],["petPane"],["memPane"],["outreachPane"],["screenPane"]];
 function tab(index){
