@@ -3,7 +3,7 @@
 import ctypes
 import json
 import os
-import shutil
+from app.core.native_runtime import node_executable
 import subprocess
 import sys
 import tempfile
@@ -41,7 +41,7 @@ class LocalScreen:
             raise ValueError("macOS 尚未允许当前服务录屏")
         if opts.x + opts.width > status["width"] or opts.y + opts.height > status["height"]:
             raise ValueError("区域超出主屏范围")
-        node = shutil.which("node", path="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin")
+        node = node_executable()
         if not node:
             raise ValueError("本机缺少截图工具所需的 Node.js")
         try:

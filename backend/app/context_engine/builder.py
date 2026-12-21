@@ -25,12 +25,13 @@ def render(item: Item, *, quoted_in_history: bool = True) -> dict[str, str]:
 
 
 def build(turn: Turn, persona: str, persona_version: str, policy: Policy = Policy(),
-          estimate: Callable | None = None, *, emotion_snapshot=None) -> ContextBundle:
+          estimate: Callable | None = None, *, emotion_snapshot=None, profile=None, shared_mood=None) -> ContextBundle:
     cap = policy.input_cap(turn.kind)
     current = history.item(turn.current)
     system = {"role": "system", "content": persona}
     records = [r for r in resolver.current_versions(turn.materials) if isolation.visible(r, turn)]
     options = history.collect(turn)
+    options.extend(Item(f"topic:{key}", "主人选定的话题记录", body, key) for key, body in turn.topic_evidence)
     for provider in (memory, task_state, knowledge, tools):
         options.extend(provider.collect(records))
     ranked = selector.rank(deduplicator.distinct(options), current.text)
@@ -42,10 +43,12 @@ def build(turn: Turn, persona: str, persona_version: str, policy: Policy = Polic
     if required_cost > cap:
         raise budget.BudgetExceeded("current_message_exceeds_budget")
     remaining = cap - required_cost
+    allowances = profile.limits(cap) if profile else {}
+    used = dict.fromkeys(allowances, 0)
     optional = []
-    if emotion_snapshot is not None:
-        item, hint_cost = emotion.message(emotion_snapshot)
-        if hint_cost <= remaining:
+    if emotion_snapshot is not None or shared_mood is not None:
+        item, hint_cost = emotion.message(emotion_snapshot, shared_mood=shared_mood)
+        if hint_cost <= min(remaining, allowances.get('emotion', remaining)):
             with_hint, hint_method = budget.measure([system, item, current_message], cap, estimate)
             if with_hint <= cap:
                 optional.append(item)
@@ -54,10 +57,14 @@ def build(turn: Turn, persona: str, persona_version: str, policy: Policy = Polic
     for candidate in ranked:
         cost = upper_estimate([render(candidate)]) - 16
         chosen = candidate
-        if cost > remaining:
+        source = 'history' if candidate.line or candidate.key.startswith('topic:') else candidate.kind
+        room_left = min(remaining, allowances[source] - used[source]) if source in allowances else remaining
+        if cost > room_left:
             chosen = compressor.shorten(candidate)
             cost = upper_estimate([render(chosen)]) - 16
-        if cost <= remaining:
+        if cost <= room_left:
+            if source in used:
+                used[source] += cost
             selected.append(chosen)
             remaining -= cost
             if chosen.text != candidate.text:
@@ -79,5 +86,6 @@ def build(turn: Turn, persona: str, persona_version: str, policy: Policy = Polic
         "included": keys, "compressed": [k for k in shortened if k in keys],
         "omitted": [i.key for i in ranked if i.key not in keys], "estimated_tokens": count,
         **({"emotion_tokens_upper": hint_cost} if optional else {}),
+        **({"purpose": profile.purpose, "source_caps": allowances} if profile else {}),
         "token_method": method, "input_cap": cap,
     })

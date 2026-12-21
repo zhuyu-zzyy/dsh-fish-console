@@ -1,9 +1,9 @@
 "use strict";
 let memoryState, backupState, restorePreview;
 let memoryRequest=0, editorRevision=0, previewRevision=0;
-const memoryKinds={hobby:"兴趣爱好",habit:"生活习惯",food:"饮食偏好",communication:"沟通偏好"};
+const memoryKinds={hobby:"兴趣爱好",habit:"生活习惯",food:"饮食偏好",communication:"沟通偏好",milestone:"项目里程碑",fact:"已陈述事实"};
 const memoryStates={candidate:"待确认",confirmed:"已确认",automatic:"自动保存",deleted:"已删除"};
-const memoryFlags=["extract","store","recall","automatic"];
+const memoryFlags=["extract","store","recall","automatic","facts"];
 function clearPreview(){previewRevision++;restorePreview=null;el("restoreApply").disabled=true;el("restorePlan").replaceChildren()}
 function showSelected(){
  editorRevision++;
@@ -11,7 +11,21 @@ function showSelected(){
  el("memEvidence").textContent="";
  el("memValue").value=row?.value||"";
  el("memKind").value=row?.kind||"hobby";
+ if(macSection){
+   el("memShow").disabled=!row;
+   el("memEdit").disabled=!row||row.state==="deleted"||!memoryState.permissions.store;
+   el("memConfirm").disabled=el("memEdit").disabled||row.state==="confirmed";
+   el("memDelete").disabled=!row||row.state==="deleted";
+   if(!row)el("memEvidence").textContent="暂无可查看的记录。";
+ }
 }
+function backupActions(){
+ if(!macSection)return;
+ const chosen=backupState?.history.find(row=>row.id===el("backupId").value);
+ el("backupGet").disabled=!chosen;
+ el("backupUndo").disabled=chosen?.reason!=="before_restore";
+}
+el("backupId").addEventListener("change",backupActions);
 el("memId").addEventListener("change",showSelected);
 el("memValue").addEventListener("input",()=>editorRevision++);
 el("memKind").addEventListener("change",()=>editorRevision++);
@@ -32,6 +46,7 @@ async function loadMemory(startRevision=editorRevision){
  el("backupDays").value=backupState.days;
  options("backupId",backupState.history.map(b=>[b.id,new Date(b.created).toLocaleString()+" · "+({manual:"手动",scheduled:"定时",before_restore:"恢复前",before_import:"导入前"}[b.reason]||b.reason)]));
  el("nextBackup").textContent=backupState.next?"下次备份 "+new Date(backupState.next).toLocaleString():"定时备份已关闭";
+ backupActions();
  clearPreview();
 }
 function selectedPreference(){const item=memoryState.records.find(r=>r.id===el("memId").value);if(!item)throw Error("请选择偏好");return item}
@@ -39,7 +54,8 @@ listen("memoryRefresh","click",loadMemory);
 listen("memGrant","click",async()=>{const permissions=Object.fromEntries(memoryFlags.map(k=>[k,el("mem-"+k).checked]));
  permissions.tokens=el("memBudget").valueAsNumber;
  if(!confirm("把这些授权应用到当前绑定的本人 QQ 私聊？"))return;
- await api("/memory/grant","PUT",{room_id:memoryState.room_id,revision:memoryState.revision,permissions});await loadMemory()});
+ await api("/memory/grant","PUT",{room_id:memoryState.room_id,revision:memoryState.revision,permissions});await loadMemory();
+ if(macSection)el("notice").textContent="记忆授权已更新。"});
 listen("memShow","click",async()=>{
  const row=selectedPreference(), revision=++editorRevision;
  const r=await api("/memory/records/"+row.id);
@@ -47,10 +63,12 @@ listen("memShow","click",async()=>{
  if(r.id!==row.id || r.version!==row.version)throw Error("偏好版本已变化，请刷新记忆");
  el("memEvidence").textContent=JSON.stringify(r.source,null,2);el("memValue").value=r.value;el("memKind").value=r.kind;
 });
-listen("memAdd","click",async()=>{const revision=editorRevision;await api("/memory/records","POST",{grant:memoryState.grant,kind:el("memKind").value,value:el("memValue").value});await loadMemory(revision)});
+listen("memAdd","click",async()=>{const revision=editorRevision;await api("/memory/records","POST",{grant:memoryState.grant,kind:el("memKind").value,value:el("memValue").value});await loadMemory(revision);
+ if(macSection)el("notice").textContent="已保存这条记忆。"});
 for(const [id,action] of [["memConfirm","confirm"],["memEdit","edit"],["memDelete","delete"]])listen(id,"click",async()=>{
  const r=selectedPreference(), revision=editorRevision;if(!confirm("将对所选偏好执行“"+el(id).textContent+"”？"))return;
- await api("/memory/records/"+r.id,"PATCH",{version:r.version,action,...(action==="edit"?{kind:el("memKind").value,value:el("memValue").value}:{})});await loadMemory(revision)});
+ await api("/memory/records/"+r.id,"PATCH",{version:r.version,action,...(action==="edit"?{kind:el("memKind").value,value:el("memValue").value}:{})});await loadMemory(revision);
+ if(macSection)el("notice").textContent={edit:"记忆已更新。",confirm:"记忆已确认。",delete:"记忆已删除。"}[action]});
 async function downloadBackup(id){if(!id)throw Error("请选择备份");const {archive}=await api("/memory/backups/"+id);
  const bytes=Uint8Array.from(atob(archive),c=>c.charCodeAt(0)), url=URL.createObjectURL(new Blob([bytes]));
  const a=document.createElement("a");a.href=url;a.download=id+".fishmemory";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}

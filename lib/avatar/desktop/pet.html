@@ -2,6 +2,7 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src fishpet: 'wasm-unsafe-eval'; connect-src fishpet:; style-src fishpet: 'unsafe-inline'; img-src fishpet:; base-uri 'none'; form-action 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
     <title>小肥鱼桌宠</title>
@@ -26,7 +27,7 @@
       <section id="settings" aria-label="桌宠大小和动作" hidden>
         <label for="scale">桌宠大小 <output id="percent" for="scale">100%</output></label>
         <input id="scale" type="range" min="20" max="100" step="1" value="100" />
-        <label class="default-mode"><input id="defaultMode" type="checkbox" disabled />启动 DSH 时自动打开桌宠</label>
+        <label class="default-mode"><input id="defaultMode" type="checkbox" disabled />启动小肥鱼时自动打开桌宠</label>
         <label class="scene-setting">待机场景 <select id="scene"></select></label>
         <label class="scene-setting">场景表情 <select id="expression"></select></label>
         <details id="rotationSettings">
@@ -48,6 +49,14 @@
       <canvas id="avatar" aria-label="小肥鱼，可拖动"></canvas>
       <form id="compose" hidden>
         <small id="chatTarget" hidden></small>
+        <button id="configureChat" type="button" hidden>打开控制中心</button>
+        <label id="sharedTopicLabel" hidden>本条消息的去向
+          <select id="sharedTopic"><option value="">仅本机桌宠</option></select>
+        </label>
+        <div id="desktopTopic" hidden><span id="desktopQuestion"></span><button id="linkQuestion" type="button" hidden>回复问候</button><button id="newTopic" type="button">另起话题</button></div>
+        <div id="quickReplies" aria-label="快捷回复" hidden>
+          <button type="button">还在忙</button><button type="button">聊一会儿</button><button type="button">晚点再聊</button>
+        </div>
         <label for="words">和小肥鱼说话</label
         ><input id="words" maxlength="4000" autocomplete="off" placeholder="和小肥鱼说话…" /><button
           id="mic"

@@ -2,7 +2,7 @@
 
 import json
 import os
-import shutil
+from app.core.native_runtime import node_executable
 import subprocess
 from app.core.memory_assets import ROOT
 
@@ -11,7 +11,7 @@ from app.schemas.memory import ArchiveError
 
 
 def codec(op, **data):
-    node = shutil.which("node", path="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin")
+    node = node_executable()
     if not node:
         raise ArchiveError("记忆加密工具需要本机 Node.js")
     try:

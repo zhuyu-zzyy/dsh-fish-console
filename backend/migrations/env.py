@@ -3,7 +3,10 @@ from sqlalchemy import create_engine
 
 from app.core.config import configuration, database_url
 from app.models.identity import Base
-from app.models import companionship, delegation, desktop, emotion, emotion_console, memory, runtime  # register all tables
+from app.models import (  # register all tables
+    cognition, companion_topics, companionship, delegation, desktop, emotion, emotion_console,
+    emotion_dialogue, memory, routing, runtime,
+)
 
 
 def run(conn):

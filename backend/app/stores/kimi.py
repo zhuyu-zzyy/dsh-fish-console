@@ -5,6 +5,7 @@ import json
 
 import httpx
 
+from app.utils import model_egress as egress
 from .model_stream import Completion as Completion, Decoder, ModelFailure
 
 
@@ -44,6 +45,7 @@ class Kimi:
         self.client.close()
 
     def estimate(self, messages, control=None):
+        egress.require("estimate", messages)
         if not self.can_estimate:
             return None
 
@@ -65,6 +67,7 @@ class Kimi:
             return None
 
     def infer(self, messages, tools, output_limit, control, *, streaming=True, required_tool=None):
+        egress.require("generate", messages, tools=tools)
         payload = {
             "model": self.model,
             "messages": messages,
@@ -89,6 +92,7 @@ class Kimi:
             raise ModelFailure("gateway_invalid_stream") from error
 
     def appraise(self, messages, schema, output_limit, timeout, control=None):
+        egress.require("appraise", messages)
         payload = {"model": self.model, "messages": messages, "stream": False, "reasoning_effort": "low",
                    "max_tokens": output_limit, "response_format": {"type": "json_schema",
                    "json_schema": {"name": "emotion_advice", "strict": True, "schema": schema}}}

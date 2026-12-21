@@ -7,8 +7,11 @@ from app.crud import emotion_console as console, emotion_dialogue as records, em
 from app.crud import emotion_life
 from app.models.chat import ReplyRun
 from app.models.identity import RunIdentity
+from app.models.memory import Preference
+from sqlalchemy import select
 from app.models.emotion import EmotionLog
 from app.emotion_engine import engine
+from app.utils import model_egress as egress
 from app.service.emotion_appraisal import CALL_BUDGET, TIME_LIMIT, classify
 from app.models.emotion_dialogue import EmotionPin
 from app.models.runtime import InferenceStep
@@ -94,6 +97,8 @@ class EmotionEvents:
                               kind=EventKind.FRIENDLY_CHAT if is_reply else EventKind.DISCOVERY, intensity=.3))
 
     def memory_confirmation(self, db, preference, grant):
+        if not db.scalar(select(Preference.id).where(Preference.id == preference.id, memory.independent_evidence(db))):
+            return
         for run_id in emotion_life.evidence_runs(db, preference.id):
             audit = db.get(RunIdentity, run_id)
             current = memory.for_audit(db, audit) if audit else None
@@ -137,7 +142,11 @@ class EmotionEvents:
                 remote = None
                 if (uses.semantic and caps.get("structured_output") is True and step.reserved >= CALL_BUDGET + 1200
                         and control.end - monotonic() > TIME_LIMIT + 2):
-                    remote = getattr(host.model, "appraise", None)
+                    adapter = getattr(host.model, "appraise", None)
+                    if adapter:
+                        def remote(messages, *args):
+                            with egress.authorized("emotion_advice", messages, lambda: host.authorized(db, run)):
+                                return adapter(messages, *args)
                 decision = classify(content, remote=remote, control=control)
                 if uses.saves:
                     pin.appraisal = decision.summary()

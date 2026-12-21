@@ -4,6 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 Target = Literal["pet", "qq"]
 Topic = Literal["fish", "drawing", "music", "food"]
+DEFAULT_WAIT_MINUTES = 30
 
 
 class Input(BaseModel):
@@ -12,12 +13,18 @@ class Input(BaseModel):
 
 class CompanionOptions(Input):
     enabled: bool = False
-    target: Target = "pet"
+    target: Literal["pet", "qq", "smart"] = "pet"
+    mac_activity: bool = False
+    smart_qq: bool = False
+    do_not_disturb: bool = False
+    recent_minutes: int = Field(5, ge=1, le=60)
+    busy_minutes: int = Field(60, ge=1, le=1440)
     timezone: str = "Asia/Shanghai"
     start: str = Field("09:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     end: str = Field("21:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     idle: bool = False
     idle_minutes: int = Field(30, ge=5, le=1440)
+    wait_minutes: int = Field(DEFAULT_WAIT_MINUTES, ge=1, le=1440)
     cooldown: int = Field(60, ge=1, le=10080)
     per_day: int = Field(2, ge=1, le=10)
     topics: list[Topic] = Field(default_factory=lambda: ["fish"], min_length=1, max_length=4)

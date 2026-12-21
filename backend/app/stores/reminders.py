@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 import json
 import os
-import shutil
+from app.core.native_runtime import node_executable
 import subprocess
 from app.core.config import ROOT
 
@@ -11,7 +11,7 @@ from app.core.config import ROOT
 def parse(text, instant, timezone):
     if len(text) > 320 or not any(k in text for k in ("问我", "提醒我", "问问我", "回访问我")):
         return None
-    node = shutil.which("node", path="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin")
+    node = node_executable()
     if not node:
         return None
     file = ROOT / "integrations/companion/reminder.mjs"

@@ -5,6 +5,7 @@ import secrets
 from datetime import UTC, datetime
 
 import httpx
+from app.utils import model_egress as egress
 
 
 def probe(client: httpx.Client, model: str) -> dict:
@@ -13,7 +14,10 @@ def probe(client: httpx.Client, model: str) -> dict:
 
     def check(name, body, validate, url="chat/completions"):
         try:
-            response = client.post(url, json={"model": model, **body}, timeout=35)
+            # The probe constructs every challenge locally and accepts no user content.
+            with egress.authorized("capability_probe", body["messages"], lambda: None, tools=body.get("tools", [])):
+                egress.require("probe", body["messages"], tools=body.get("tools", []))
+                response = client.post(url, json={"model": model, **body}, timeout=35)
             status = response.status_code
             if response.is_success:
                 supported = bool(validate(response))

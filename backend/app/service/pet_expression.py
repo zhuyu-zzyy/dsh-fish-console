@@ -409,7 +409,7 @@ class ExpressionFeed:
                 and not boundary
                 and not is_debug
                 and self.latest_run
-                and desktop.permitted_run(db, self.latest_run, ctx)
+                and desktop.permitted_run(db, self.latest_run, ctx, local_input=studio.live)
             ):
                 run = db.get_one(ReplyRun, self.latest_run)
                 for source, ref in (("input", run.trigger_id), ("task", run.id)):

@@ -43,16 +43,16 @@
 </section></main>
 <dialog id="lab"><div class="bar"><div><small class="overline">独立模拟</small><h2>情绪实验室</h2></div><button id="closeLab">关闭</button></div>
 <div class="segment" id="labModes" hidden><button type="button" id="eventMode" aria-pressed="true">事件推演</button><button type="button" id="chatMode" aria-pressed="false">对话实验</button><button type="button" id="lifeMode" aria-pressed="false">长期节律</button><button type="button" id="petMode" aria-pressed="false" hidden>Live2D 桌宠</button></div>
-<section id="petPanel" hidden><div class="bar"><h3>开发桌宠</h3><span id="petConnection"></span></div>
-<div class="actions"><button id="petOpen">打开开发桌宠</button><button id="petRecall">找回完整窗口</button><button id="petClose">关闭窗口</button><button id="petRefresh">刷新状态</button></div>
+<section id="petPanel" hidden><div class="bar"><h3>预览桌宠</h3><span id="petConnection"></span></div>
+<div class="actions"><button id="petOpen">打开预览桌宠</button><button id="petRecall">找回完整窗口</button><button id="petClose">关闭窗口</button><button id="petRefresh">刷新状态</button></div>
 <div class="labgrid"><section><h3>表情与过渡</h3><label>即时表现<select id="petFace"></select></label><label>表达强度<input id="petForce" type="range" min="0" max="1" step=".05" value=".85"><output id="petForceValue">0.85</output></label><button id="petPose">预览表情</button>
 <label>连续事件<select id="petStimulus"></select></label><button id="petEvent">施加一次事件</button>
 <label>推进分钟<input id="petMinutes" type="number" min="0" max="1440" value="10"></label><div class="actions"><button id="petAdvance">推进时间</button><button id="petReset">回到自然状态</button></div>
 <button class="primary" id="petStop">停止预览并恢复</button><ol id="petTimeline" class="timeline"></ol></section>
 <section><h3>窗口与资源</h3><label>场景<select id="petScene"><option value="auto">自动轮换</option><option value="main">聊天立姿</option><option value="swing">荡秋千</option><option value="eat_rice">吃白米饭</option><option value="sleep">躺床睡觉</option></select></label>
-<label><input type="checkbox" id="petReduced"> 减弱动态效果</label><label><input type="checkbox" id="petVoice"> 允许开发桌宠本机朗读</label><button id="petSave">应用到开发窗口</button>
-<label><input type="checkbox" id="petFollow"> 允许当前开发陪伴主会话驱动表情</label><button id="petGrant">保存会话授权</button>
-<details id="petAssets"><summary>查看模型参数、表情和动作</summary><div id="petResourceList"></div></details><details id="petFrame"><summary>开发窗口当前采用的参数</summary><p id="petLiveValues">等待窗口首帧。</p></details></section></div><p id="petStatus" role="status"></p></section><section id="eventPanel"><p>这里使用合成事件和模拟时间。实验结果只在当前浏览器标签页展示。</p>
+<label><input type="checkbox" id="petReduced"> 减弱动态效果</label><label><input type="checkbox" id="petVoice"> 允许预览桌宠本机朗读</label><button id="petSave">应用到预览窗口</button>
+<label><input type="checkbox" id="petFollow"> 允许当前陪伴主会话驱动表情</label><button id="petGrant">保存会话授权</button>
+<details id="petAssets"><summary>查看模型参数、表情和动作</summary><div id="petResourceList"></div></details><details id="petFrame"><summary>预览窗口当前采用的参数</summary><p id="petLiveValues">等待窗口首帧。</p></details></section></div><p id="petStatus" role="status"></p></section><section id="eventPanel"><p>这里使用合成事件和模拟时间。实验结果只在当前页面展示。</p>
 <div class="labgrid"><section><h3>事件序列</h3><label>合成事件<select id="labKind"></select></label>
 <div class="actions"><label>第几分钟<input id="stepMin" type="number" min="0" max="10080" value="0"></label><label>事件强度<input id="stepStrength" type="number" min="0" max="1" step=".05" value=".85"></label></div>
 <button id="addStep">加入序列</button><ol id="steps" class="timeline"></ol>
@@ -65,9 +65,9 @@
 <label>起点（带时区）<input id="lifeStart" type="text" value="2026-12-09T06:00:00+08:00"></label>
 <label>随机种子<input id="lifeSeed" type="number" min="0" max="2147483647" value="42"></label>
 <label>模拟活动<select id="lifeScenario"><option value="routine">日常事件</option><option value="idle">一直空闲</option><option value="activity">连续任务</option><option value="praise">重复赞美</option><option value="failure">连续失败</option></select></label></div>
-<details><summary>角色作息及可选事件来源</summary><label><input type="checkbox" id="lifeEnabled"> 启用开发角色作息</label>
+<details><summary>角色作息及可选事件来源</summary><label><input type="checkbox" id="lifeEnabled"> 启用当前角色作息</label>
 <label>时区<input id="lifeZone" value="Asia/Shanghai"></label><div class="actions" id="lifeTimes"></div>
-<button id="lifeSave">保存角色作息</button><p>实验默认预览作息。保存后，开关才作用于开发角色。</p>
+<button id="lifeSave">保存角色作息</button><p>实验默认预览作息。保存后，开关才作用于当前角色。</p>
 <div id="lifeSources" hidden><label><input type="checkbox" id="lifeMemory"> 本人确认偏好时产生情绪事件</label>
 <label><input type="checkbox" id="lifeAnswer"> 本人回答已授权回访时产生情绪事件</label><button id="lifeSourceSave">保存此会话授权</button></div></details>
 <details><summary>组合事件与重启</summary><div class="actions"><label>事件<select id="lifeKind"></select></label>
@@ -80,14 +80,14 @@
 <p id="lifeNotice" role="status"></p><div id="lifeResults" hidden><div id="lifeStats" class="actions"></div>
 <figure class="lifeFigure"><figcaption>持续心情、即时情绪强度与模拟活力</figcaption><div id="lifePlot"></div></figure>
 <label>查看时间点<input type="range" id="lifeCursor" min="0" value="0"></label><p id="lifePoint"></p>
-<div class="actions" id="lifeNative"><button id="lifePet">在开发桌宠预览时间点</button><button id="lifePetStop">结束桌宠预览</button></div>
+<div class="actions" id="lifeNative"><button id="lifePet">在预览桌宠预览时间点</button><button id="lifePetStop">结束桌宠预览</button></div>
 <details><summary>查看事件作用与模拟场景切换记录</summary><div class="labgrid"><div><h4>事件与实际变化</h4><ol class="lifeScroll" id="lifeEffects"></ol></div>
 <div><h4>模拟空闲窗口切换</h4><ol class="lifeScroll" id="lifeScenes"></ol></div></div></details></div></section>
 <section id="chatPanel" hidden><p>用合成消息观察小鱼的语气。实验最多 12 轮，关闭实验或 15 分钟到期后清除。</p>
 <div class="actions"><label>起始状态<select id="chatPreset"></select></label><label>同句对比<select id="chatCompare"><option value="">关闭对比</option></select></label><button id="chatNew">重新开始</button></div>
 <label for="chatText">合成消息</label><textarea id="chatText" rows="2" maxlength="320" placeholder="例如：小鱼，你做得真好！"></textarea>
-<div class="labOptions"><label><input type="checkbox" id="chatConsent"> 允许把本实验输入、实验内对话和公开角色发给开发 Kimi 网关</label>
-<label><input type="checkbox" id="chatSemantic" checked> 复杂语义允许额外评估一次，只发送当前输入</label><div id="petPair" hidden><label><input type="checkbox" id="pairCheck"> 在开发桌宠展示本轮合成对话</label><label>展示哪一条回复<select id="pairSide"><option value="primary">当前实验</option><option value="comparison">同句对比</option></select></label></div></div>
+<div class="labOptions"><label><input type="checkbox" id="chatConsent"> 允许把本实验输入、实验内对话和公开角色发给已配置的 Kimi 网关</label>
+<label><input type="checkbox" id="chatSemantic" checked> 复杂语义允许额外评估一次，只发送当前输入</label><div id="petPair" hidden><label><input type="checkbox" id="pairCheck"> 在预览桌宠展示本轮合成对话</label><label>展示哪一条回复<select id="pairSide"><option value="primary">当前实验</option><option value="comparison">同句对比</option></select></label></div></div>
 <div class="actions"><button class="primary" id="chatSend">发送合成消息</button><span id="chatStatus" role="status"></span></div>
 <div id="chatTurns" aria-live="polite"></div></section></dialog>
 </body></html>

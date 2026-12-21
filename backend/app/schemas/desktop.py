@@ -1,5 +1,6 @@
-from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field
+from hashlib import sha256
+from typing import Annotated, Literal
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 Scene = Literal["auto", "main", "swing", "eat_rice", "sleep"]
 Expression = Literal[
@@ -11,6 +12,33 @@ Action = Literal["open", "hide", "recall", "close", "stopSpeech"]
 
 class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class DesktopMessage(Strict):
+    request_id: str = Field(pattern=r"^[a-f0-9]{32}$", min_length=32, max_length=32)
+    owner_generation: int = Field(ge=0)
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000, pattern=r"^[^\x00]+$")]
+    reply_message_id: int | None = Field(default=None, ge=1, le=2**63-1)
+
+    topic_grant: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}:[0-9]{1,10}$")
+
+    def intent(self):
+        # Retried a2 submissions must retain their original digest.
+        fields = {"topic_grant"} if self.topic_grant is None else set()
+        return sha256(self.model_dump_json(exclude=fields).encode()).hexdigest()
+
+
+class TopicSharingEdit(Strict):
+    scope: str = Field(pattern=r"^[0-9a-f]{64}$")
+    conversation: str = Field(pattern=r"^[0-9a-f]{64}$")
+    revision: int = Field(ge=0)
+    enabled: bool
+
+
+class CaptionReceipt(Strict):
+    run_id: int = Field(gt=0)
+    message_id: int = Field(gt=0)
+    owner_generation: int = Field(ge=0)
 
 
 class Appearance(Strict):

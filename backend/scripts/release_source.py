@@ -1,32 +1,49 @@
 """Allowlisted files required to install, operate and test the standalone distribution."""
 import tarfile
 
-from app.core.config import ROOT
-from app.core.desktop_assets import desktop_files
+from app.core.desktop_assets import BACKEND as ROOT, desktop_files
 from app.core.memory_assets import codec_files
+
+
+def tree(folder, suffixes):
+    for file in sorted(folder.rglob("*")):
+        parts = file.relative_to(folder).parts
+        if any(part.startswith(".") or part in {"__pycache__", "node_modules"} for part in parts):
+            continue
+        if file.suffix in suffixes and file.is_file():
+            yield file
+
+
+def app_files():
+    """The same Core goes into the app and the isolated source regression."""
+    yield from codec_files()
+    yield from (p for p in desktop_files() if p.suffix not in {".m", ".plist"})
+    for folder in ("app", "macapp", "migrations"):
+        yield from tree(ROOT / folder, {".py", ".css", ".html", ".js", ".mako", ".mjs"})
+    for name in ("scripts/desktop_pet.py", "alembic.ini", "pyproject.toml", "uv.lock"):
+        yield ROOT / name
 
 
 def source_files():
     repo = ROOT.parent
-    yield from desktop_files()
-    yield from codec_files()
-    for name in ('avatar.test.js', 'idle-scenes.test.js'):
-        yield repo / 'test' / name
+    yield from app_files()
+    yield repo / "lib/avatar/desktop/FishPet.m"
+    yield ROOT / "desktop/Info.plist"
+    yield from tree(repo / "apps/macos/Sources", {".swift"})
+    yield from tree(repo / "packaging/macos", {".py", ".swift"})
+    yield from tree(repo / "packaging/macos/vendor-licenses", {".txt"})
+    yield from tree(repo / "tests/macos", {".py", ".swift", ".cjs"})
+    for doc in ("architecture.md", "control-center.md", "pet-interaction.md"):
+        yield repo / "docs/macos-app" / doc
+    for name in ("avatar.test.js", "idle-scenes.test.js"):
+        yield repo / "test" / name
     for path in ("README.md", "package.json", "legacy/dsh-console/inactive.mjs", "legacy/dsh-console/README.md",
                  "docs/standalone-operations.md", "启动小肥鱼.command"):
         yield repo / path
-    for name in ("standalone-inventory.md", "standalone-acceptance.md", "standalone-legacy-tests.md",
-                 "emotion-stage1.md", "emotion-stage2.md", "emotion-stage3.md", "emotion-stage4.md", "emotion-stage5.md", "emotion-release-acceptance.md"):
-        document = repo / "docs" / name
-        if document.is_file():
-            yield document
-    for name in ("alembic.ini", "pyproject.toml", "uv.lock", "README.md", ".env.example"):
+    for name in ("README.md", ".env.example", "integrations/dsh/plugin.mjs", "integrations/dsh/package.json"):
         yield ROOT / name
-    for name in ("plugin.mjs", "package.json"):
-        yield ROOT / "integrations/dsh" / name
-    for folder in ("app", "migrations", "scripts", "tests"):
-        yield from sorted(p for p in (ROOT / folder).rglob("*")
-                          if p.is_file() and p.suffix in {".py", ".html", ".mako", ".js", ".mjs", ".css"})
+    yield from (p for p in tree(ROOT / "scripts", {".py"}) if p.name != "desktop_pet.py")
+    yield from tree(ROOT / "tests", {".py", ".html", ".js", ".mjs", ".css"})
 
 
 def package(path):

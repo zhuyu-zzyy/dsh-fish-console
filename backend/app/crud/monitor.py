@@ -6,6 +6,7 @@ from app.enums.chat import RunStatus
 from app.models.companionship import CompanionTask
 from app.models.memory import MemoryEvidence, MemoryExposure
 from .identity import public_audit
+from . import companionship
 from app.schemas.chat import MessageView, RoomView, RunView
 
 
@@ -110,11 +111,15 @@ def run(db: Session, run_id: int, *, private_content: bool):
                     "outbound_id": sent.external_id if sent else None, "reference": sent.platform_ref if sent else None,
                     "http_status": out.http_status, "platform_code": out.platform_code, "trace_id": out.trace_id}
     elif r.reason == "proactive":
-        task = db.scalar(select(CompanionTask).filter_by(run_id=r.id, target="qq"))
+        task = companionship.run_task(db, r.id)
         if task and task.dispatched:
             receipt = task.receipt or {}
+            facts = companionship.interaction_evidence(db, [r.id]).get(r.id, {})
             delivery = {
-                "mode": "proactive", "conversation_id": task.room_id, "result": receipt.get("result") or task.state,
+                "mode": "proactive", "target": task.target, "conversation_id": task.room_id,
+                "result": receipt.get("result") or companionship.delivery_status(task),
+                "interaction_status": companionship.interaction_status(task, facts),
+                "reply_message_id": None if hidden else facts.get("reply_message_id"),
                 "body": out.text if out and not hidden else None, "outbound_id": receipt.get("outbound_id"),
                 "trace_id": receipt.get("trace_id"), "http_status": receipt.get("http_status"),
                 "platform_code": receipt.get("code"),

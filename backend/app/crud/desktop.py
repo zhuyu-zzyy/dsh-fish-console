@@ -54,6 +54,7 @@ def context(db, app_id):
         "role_version": role.revision,
         "name": agent.name,
         "active": active,
+        "chat_enabled": bool(active and home.enabled and home.home_room_id),
         "owner_generation": agent.owner_generation,
         "agent_revision": agent.revision,
     }
@@ -63,9 +64,14 @@ def latest(db):
     return db.scalar(select(StreamCursor.value).where(StreamCursor.id == 1))
 
 
-def permitted_run(db, run_id, ctx):
+def permitted_run(db, run_id, ctx, *, local_input=False):
     run = db.get(ReplyRun, run_id)
-    if not run or run.room_id != ctx["selected_room"] or run.reason in {"owner_binding","proactive"}:
+    if not run or run.reason in {"owner_binding","proactive"}:
+        return False
+    if run.reason == "desktop_chat":
+        return (local_input and ctx["chat_enabled"] and run.room_id == ctx["home_room"]
+                and identity.authorize(db, run)[2] is None)
+    if run.room_id != ctx["selected_room"]:
         return False
     audit, _, denied = identity.authorize(db, run)
     return not denied and (
@@ -78,17 +84,17 @@ def permitted_run(db, run_id, ctx):
     )
 
 
-def proactive_text(db,run_id):
-    return db.get_one(Outbox,run_id).text
+def proactive_caption(db, run_id):
+    out = db.get_one(Outbox, run_id)
+    return {"text": out.text, "question_id": out.delivered_message_id}
 
 
-def delivered_text(db, run_id, room_id):
+def delivered_text(db, run_id):
     return db.scalar(
         select(Message.text)
         .join(Outbox, Outbox.delivered_message_id == Message.id)
         .where(
             Outbox.run_id == run_id,
-            Message.room_id == room_id,
             Message.role == "assistant",
         )
     )

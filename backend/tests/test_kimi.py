@@ -3,6 +3,7 @@ import json
 import httpx
 import pytest
 
+from app.utils import model_egress as egress
 from app.stores.kimi import Kimi, ModelFailure
 
 
@@ -21,7 +22,8 @@ def test_stream_only_accumulates_visible_answer():
               {"choices": [], "usage": {"total_tokens": 9}}, "[DONE]"]
     client = gateway(chunks)
     try:
-        answer = client.complete([])
+        with egress.authorized("synthetic_dialogue", [], lambda: None):
+            answer = client.complete([])
         assert answer.text == "正文" and answer.usage == {"total_tokens": 9}
     finally:
         client.close()
@@ -31,7 +33,7 @@ def test_stream_only_accumulates_visible_answer():
 def test_partial_stream_is_never_delivered(end, expected):
     client = gateway([{"model": "kimi-k3", "choices": [{"delta": {"content": "半句"}}]}, *end])
     try:
-        with pytest.raises(ModelFailure, match=expected):
+        with egress.authorized("synthetic_dialogue", [], lambda: None), pytest.raises(ModelFailure, match=expected):
             client.complete([])
     finally:
         client.close()

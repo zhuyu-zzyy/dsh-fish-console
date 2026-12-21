@@ -2,9 +2,15 @@ from pathlib import Path
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import FileResponse
+from app.domain.companion_routing import Simulation
 from app.schemas.companionship import CompanionEdit, Trial, ScreenAction, ScreenAnalysis, ScreenEdit
 from app.service.companion_scheduler import CompanionError
 from app.service.perception import PerceptionError
+from app.service.owner_topics import TopicSettings
+from app.schemas.desktop import TopicSharingEdit
+from app.domain.conversation import MessageConflict
+from app.schemas.cognition import BudgetPreview, ConsentChange
+from app.service.companion_cognition import CognitionSettings, budget_preview
 from .routes import bearer
 
 
@@ -34,6 +40,44 @@ def companion_routes(scheduler, screen, authorize_settings, monitor_token, monit
             return fn(*args)
         except (CompanionError, PerceptionError) as e:
             raise HTTPException(409, str(e)) from None
+
+    sharing = TopicSettings(scheduler.sessions, scheduler.app_id)
+
+    cognition = CognitionSettings(scheduler.sessions, scheduler.app_id)
+
+    @api.get("/companion/cognition")
+    def cognition_scope():
+        return cognition.read()
+
+    @api.put("/companion/cognition")
+    def save_cognition(edit: ConsentChange):
+        try:
+            return cognition.save(edit)
+        except MessageConflict as error:
+            raise HTTPException(409, str(error)) from None
+
+    @api.post("/companion/context-budget")
+    def preview_budget(edit: BudgetPreview):
+        return budget_preview(edit)
+
+    @api.get("/companion/decisions")
+    def decisions():
+        return scheduler.decisions()
+
+    @api.post("/companion/simulate")
+    def simulate(inputs: Simulation):
+        return inputs.run()
+
+    @api.get("/companion/sharing")
+    def topic_policy():
+        return sharing.read()
+
+    @api.put("/companion/sharing")
+    def set_topic_policy(edit: TopicSharingEdit):
+        try:
+            return sharing.save(edit)
+        except MessageConflict as error:
+            raise HTTPException(409, str(error)) from None
 
     @api.get("/companion")
     def state():

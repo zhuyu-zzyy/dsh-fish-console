@@ -55,7 +55,14 @@ def fixture(db, transport=None):
         )
 
     qq = QQClient("app", "fixture", httpx.MockTransport(handle))
-    return CompanionScheduler(db, chat, qq, win, "app"), sent
+    # The isolated QQ transport represents a connected listener; this fixture has no OS sensor.
+    from app.crud.qq import record_state
+    scheduler = CompanionScheduler(db, chat, qq, win, "app")
+    with db.begin() as session:
+        record_state(session, "app", "ready", None)
+    scheduler.routing.sample = lambda window, options: ("awake", "recent" if options.mac_activity else "not_authorized",
+                                                         "interactive" if window.status()["visible"] else "offline")
+    return scheduler, sent
 
 
 def opts(s, **changes):
@@ -110,7 +117,11 @@ def test_15_second_trial_off_by_default_receipt_wait_and_cooldown(database):
         s.tick()
         assert s.state()["tasks"][0]["error"] == "waiting_for_reply"
         receive(s.chat, "C2C_MESSAGE_CREATE", "answer", "你好")
-        assert next(x for x in s.state()["tasks"] if x["id"] == t["id"])["state"] == "answered"
+        assert s.state()["current_task"]["interaction_status"] == "waiting"
+        matched = receive(s.chat, "C2C_MESSAGE_CREATE", "quoted-answer", "你好", quoted="fixture-outbound")
+        resolved = next(x for x in s.state()["tasks"] if x["id"] == t["id"])
+        assert resolved["state"] == "answered" and resolved["reply_message_id"] == matched.message_id
+        assert resolved["delivery_status"] == "qq_accepted" and resolved["reply_channel"] == "qq"
         again = schedule(s)
         due(s, again["id"])
         s.tick()
@@ -293,6 +304,10 @@ def test_idle_timezone_and_limits_before_generation(database):
     s, sent = fixture(db)
     try:
         opts(s, enabled=True, idle=True, idle_minutes=5, cooldown=1)
+        receive(s.chat, "C2C_MESSAGE_CREATE", "owner-spoke", "你好")
+        ordinary = ReplyService(db, Sequence(answer()), s.qq)
+        assert ordinary.step() and ordinary.step()
+        sent.clear()
         with db.begin() as tx:
             tx.get_one(CompanionPolicy, 1).changed = now() - timedelta(minutes=12)
             for msg in tx.scalars(select(Message)):

@@ -5,7 +5,7 @@ import json
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
-from app.crud import companionship, memory
+from app.crud import cognition, companion_topics as links, companionship, memory
 from app.models.chat import Message, Outbox, ReplyRun, Room
 from app.models.identity import Agent, AgentSession, Principal, Role, RoleVersion, RunIdentity, Workspace
 
@@ -19,7 +19,7 @@ def agent(db, *, edit=False):
     return db.scalars(select(Agent).where(Agent.id == AGENT_ID).with_for_update(read=not edit)).one()
 
 
-def identify(db, room, run, event, official):
+def identify(db, room, run, event, official, *, desktop_owner=False):
     control = agent(db)
     channel = room.channel
     workspace = db.get_one(Workspace, control.home_workspace_id if channel == "companion" else channel)
@@ -29,6 +29,8 @@ def identify(db, room, run, event, official):
         db.add(session)
         db.flush()
     scope = "c2c" if official else ("group:" + room.conversation_key if room.kind == "group" else "unverified-direct")
+    if desktop_owner:
+        scope = "desktop-device"
     key = [channel, room.bot_id, scope, event.sender_id]
     principal = sha256(json.dumps(key, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
     db.execute(insert(Principal).values(id=principal, channel=channel, account=room.bot_id, scope=scope,
@@ -67,6 +69,13 @@ def authorize(db, run):
                        and trigger.sender_id == room.direct_peer == room.conversation_key)
     if audit.official_direct != verified_direct:
         return audit, None, "channel_identity_mismatch"
+    if run.reason == "desktop_chat" or principal.scope == "desktop-device":
+        if (run.reason != "desktop_chat" or principal.scope != "desktop-device"
+                or room.channel != "companion" or room.id != workspace.home_room_id
+                or workspace.id != control.home_workspace_id or room.kind != "direct"
+                or audit.owner_generation != control.owner_generation
+                or principal.subject != f"desktop-owner/{control.owner_generation}"):
+            return audit, None, "desktop_identity_changed"
     owner = verified_direct and control.owner_id == audit.principal_id
     if audit.audience != ("owner_direct" if audit.owner_match else room.kind):
         return audit, None, "audience_mismatch"
@@ -76,10 +85,15 @@ def authorize(db, run):
         return audit, None, "unsupported_memory_policy"
     if audit.memory_decision == "authorized_scoped_recall" and not memory.valid_exposure(db, audit):
         return audit, None, "memory_authorization_changed"
+    if not cognition.valid_use(db, run.id):
+        return audit, None, "cognition_authorization_changed"
     if run.reason == "proactive":
         denied=companionship.check_run(db,run)
         if denied:
             return audit,None,denied
+    link = links.pin(db, run.id)
+    if link and not links.valid_pin(db, control, run, audit, link):
+        return audit, None, "topic_authorization_changed"
     return audit, version, None
 
 
@@ -106,6 +120,7 @@ def public_audit(db, run_id):
         return None
     session = db.get_one(AgentSession, row.room_id)
     return {"agent_id": session.agent_id, "workspace_id": session.workspace_id, "session_id": row.room_id,
+            "local_owner_verified": db.get_one(Principal, row.principal_id).scope == "desktop-device",
             "role_id": row.role_id, "role_version": row.role_version, "audience": row.audience,
             "owner_match": row.owner_match, "memory_decision": row.memory_decision,
             "model_result": row.model_result, "requests": row.requests}

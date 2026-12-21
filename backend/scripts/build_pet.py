@@ -20,7 +20,17 @@ def native_binary(directory: Path) -> Path:
         return target
     with tempfile.TemporaryDirectory(dir=directory) as temp:
         metadata = plistlib.loads(info.read_bytes())
-        if directory.name != 'desktop':
+        if directory.name == 'rc1':
+            metadata.update(CFBundleIdentifier='local.fish.companion.rc1', CFBundleName='小肥鱼 RC1 验收桌宠')
+        elif directory.name == 'rc1-preview':
+            metadata.update(CFBundleIdentifier='local.fish.companion.rc1.preview', CFBundleName='小肥鱼 RC1 表情预览')
+        elif directory.name == 'companion4':
+            metadata.update(CFBundleIdentifier='local.fish.companion.routingdev', CFBundleName='小肥鱼渠道开发桌宠')
+        elif directory.name == 'companion3':
+            metadata.update(CFBundleIdentifier='local.fish.companion.topicdev', CFBundleName='小肥鱼话题开发桌宠')
+        elif directory.name == 'companion2':
+            metadata.update(CFBundleIdentifier='local.fish.companion.chatdev', CFBundleName='小肥鱼对话开发桌宠')
+        elif directory.name != 'desktop':
             metadata.update(CFBundleIdentifier='local.fish.companion.emotionlife', CFBundleName='小肥鱼模拟桌宠')
         info = Path(temp) / 'Info.plist'
         info.write_bytes(plistlib.dumps(metadata))

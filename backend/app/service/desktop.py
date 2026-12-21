@@ -2,6 +2,10 @@
 
 from datetime import datetime
 from time import monotonic
+from sqlalchemy import select
+from app.crud import companion_topics as links
+from app.models.chat import ReplyRun, Outbox
+from app.models.runtime import RuntimeEvent
 from app.crud import desktop, identity, runtime, companionship
 from app.schemas.desktop import PetOptions
 from app.utils.clock import now
@@ -12,7 +16,9 @@ class DesktopConflict(ValueError):
 
 
 class Desktop:
-    def __init__(self, sessions, app_id, window, expressions=None):
+    def __init__(self, sessions, app_id, window, expressions=None, *, chat=None):
+        self.proactive_gate = None
+        self.chat = chat
         self.expressions = expressions
         self.sessions, self.app_id, self.window = sessions, app_id, window
 
@@ -63,6 +69,20 @@ class Desktop:
             row.revision += 1
             return row.revision
 
+    def caption(self, receipt):
+        with self.sessions.begin() as db:
+            ctx = desktop.context(db, self.app_id)
+            if (ctx["owner_generation"] != receipt.owner_generation
+                    or not links.pin(db, receipt.run_id)
+                    or not desktop.permitted_run(db, receipt.run_id, ctx, local_input=True)):
+                raise DesktopConflict("字幕所属会话已不可见")
+            db.get_one(ReplyRun, receipt.run_id, with_for_update=True)
+            out = db.get(Outbox, receipt.run_id)
+            if not out or out.delivered_message_id != receipt.message_id:
+                raise DesktopConflict("字幕消息不匹配")
+            if not db.scalar(select(RuntimeEvent.id).filter_by(run_id=receipt.run_id, kind="desktop.captioned")):
+                runtime.emit(db, receipt.run_id, "desktop.captioned", message_id=receipt.message_id, surface="pet")
+
     def live(self):
         return DesktopFeed(self)
 
@@ -88,6 +108,7 @@ class DesktopFeed:
                 ctx["owner_generation"],
                 ctx["selected_room"],
                 ctx["active"],
+                ctx["chat_enabled"],
             )
             current = monotonic()
             interrupted = current - self.last_poll > 5
@@ -104,6 +125,9 @@ class DesktopFeed:
                         "name": ctx["name"],
                         "role_version": ctx["role_version"],
                         "initial_position": ctx["initial_position"],
+                        "chat_enabled": bool(self.service.chat and ctx["chat_enabled"] and not self.studio_only),
+                        "owner_generation": ctx["owner_generation"],
+                        "chat_scope": [ctx["owner_generation"], ctx["role_id"], ctx["role_version"], ctx["home_room"]],
                     }
                 ]
                 return self.expression.collect(db, ctx, packets, True) if self.expression else packets
@@ -120,17 +144,18 @@ class DesktopFeed:
                 if kind in {"companion.pet_start","companion.pet_text"}:
                     task=companionship.run_task(db,key)
                     if task and task.target=="pet" and task.state=="pet_pending" and ctx["active"] and task.room_id==ctx["owner_room"]:
-                        if not companionship.allowed(db,task,companionship.policy(db)):
-                            event={"kind":"activity","id":item["id"],"at":item["at"],"run":key,"selected":True,
+                        if not companionship.allowed(db,task,companionship.policy(db)) and not (
+                                self.service.proactive_gate and self.service.proactive_gate(db, task)):
+                            event={"kind":"activity","id":item["id"],"at":item["at"],"run":key,"selected":True,"proactive":True,
                                    "state":"started" if kind=="companion.pet_start" else "completed"}
                             if kind=="companion.pet_text":
-                                event["text"]=desktop.proactive_text(db,key)
+                                event.update(desktop.proactive_caption(db, key))
                             packets.append(event)
                     continue
                 if kind == "agent.started" or (
                     kind == "task.state" and data.get("state") == "pending"
                 ):
-                    selected = desktop.permitted_run(db, key, ctx)
+                    selected = desktop.permitted_run(db, key, ctx, local_input=not self.studio_only)
                     if not selected and not (
                         not self.studio_only and ctx["active"] and ctx["options"]["other_status"]
                     ):
@@ -174,10 +199,12 @@ class DesktopFeed:
                     "state": state,
                     "selected": visible,
                 }
-                if delivered and visible and desktop.permitted_run(db, key, ctx):
-                    value = desktop.delivered_text(db, key, ctx["selected_room"])
+                if delivered and visible and desktop.permitted_run(db, key, ctx, local_input=not self.studio_only):
+                    value = desktop.delivered_text(db, key)
                     if value:
                         event["text"] = value
+                        if links.pin(db, key):
+                            event["message_id"] = db.get_one(Outbox, key).delivered_message_id
                 if state in {"failed", "cancelled", "timed_out", "completed"}:
                     self.runs.pop(key, None)
                 packets.append(event)

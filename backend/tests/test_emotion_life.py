@@ -212,13 +212,17 @@ def test_answered_companion_cannot_double_charge_inbound_or_create_delivery(data
         host=worker(sessions,Sequence(answer()),scheduler.qq)
         assert host.step() and host.step()
         opt_in(LifeSettings(sessions,now),bridge,"run-"+str(seed.run_id),companion_answer=True)
+        # Start the synthetic greeting after the prior chat protection window.
+        with sessions.begin() as tx:
+            tx.get_one(Message, seed.message_id).received_at = now() - timedelta(minutes=3)
         opts(scheduler,enabled=True)
         t=schedule(scheduler)
         generated(scheduler,t["id"])
         scheduler.tick()
         assert scheduler.state()["tasks"][0]["state"]=="waiting"
         sent_before=len(sent)
-        event=receive(chat,"C2C_MESSAGE_CREATE","reply-life","小鱼，你真棒！")
+        quoted=scheduler.state()["current_task"]["receipt"]["outbound_id"]
+        event=receive(chat,"C2C_MESSAGE_CREATE","reply-life","小鱼，你真棒！",quoted=quoted)
         assert scheduler.state()["tasks"][0]["state"]=="answered" and len(sent)==sent_before
         assert [e["kind"] for e in bridge.engine.history(run_id=event.run_id)]==["friendly_chat"]
         host=worker(sessions,Sequence(answer()),scheduler.qq)

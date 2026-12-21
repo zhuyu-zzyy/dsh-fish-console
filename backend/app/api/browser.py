@@ -7,8 +7,9 @@ from app.service.monitor_sessions import REMEMBER_SECONDS, REVEAL_SECONDS, Monit
 
 
 ADMIN_PATH = "/v1/admin"
-COOKIE_NAME = "fish_monitor_session" + ("_emotion5" if os.getenv("FISH_STUDIO_COOKIES")=="stage5" else "")
-MANAGER_COOKIE = "fish_settings_session" + ("_emotion5" if os.getenv("FISH_STUDIO_COOKIES")=="stage5" else "")
+_COOKIE_SUFFIX = {"stage5": "_emotion5", "companion2": "_companion2", "companion3": "_companion3", "companion4": "_companion4", "rc1": "_rc1", "mac130": "_mac130", "mac130dev": "_mac130dev"}.get(os.getenv("FISH_STUDIO_COOKIES"), "")
+COOKIE_NAME = "fish_monitor_session" + _COOKIE_SUFFIX
+MANAGER_COOKIE = "fish_settings_session" + _COOKIE_SUFFIX
 MANAGER_PATH = "/v1"
 NO_STORE = {"Cache-Control": "no-store"}
 

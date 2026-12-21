@@ -20,6 +20,8 @@ class MemoryProblem(ValueError):
 
 
 TOPICS = {
+    "milestone": ("项目", "进度", "阶段", "验收", "里程碑", "开发"),
+    "fact": ("项目", "事实", "约定", "资料"),
     "food": (
         "饮食",
         "口味",
@@ -38,6 +40,8 @@ TOPICS = {
     "communication": ("沟通", "回复方式", "交流", "称呼", "回答方式"),
 }
 PATTERNS = (
+    ("milestone", r"(?:请)?记住(?:这个)?里程碑[：:](.+)"),
+    ("fact", r"(?:请)?记住(?:这个)?事实[：:](.+)"),
     ("food", r"我(?:平时|一直|通常)?(?:喜欢吃|爱吃|喜欢喝|爱喝|的饮食偏好是)(.+)"),
     ("habit", r"我(?:的生活习惯是|习惯于|习惯|通常会)(.+)"),
     ("communication", r"我(?:喜欢你|希望你以后|的沟通偏好是)(.+)"),
@@ -96,7 +100,11 @@ def extract(db, audit, msg):
     if not found or not grant.permissions["store"]:
         return
     kind, value, explicit = found
-    state = "automatic" if explicit and grant.permissions["automatic"] else "candidate"
+    if kind in {"milestone", "fact"}:
+        start = grant.starts.get("facts")
+        if not grant.permissions.get("facts") or not start or min(msg.received_at, msg.sent_at) < datetime.fromisoformat(start):
+            return
+    state = "automatic" if explicit and grant.permissions["automatic"] and kind not in {"milestone", "fact"} else "candidate"
     row = create(
         db,
         grant.id,
@@ -121,21 +129,29 @@ def recall(db, audit, turn):
     current = db.get_one(Message, turn.current.id)
     if min(current.sent_at, current.received_at) < datetime.fromisoformat(grant.starts["recall"]):
         return ()
-    query = turn.current.text
+    return ranked_materials(db, grant, turn, current, turn.current.text)
+
+
+def ranked_materials(db, grant, turn, current, query, *, approved=None, token_cap=None):
     words = terms(query)
     ranked = []
-    for row in db.scalars(
-        select(Preference)
+    candidates = (select(Preference)
         .filter_by(scope=grant.id)
         .where(
             Preference.state.in_(("confirmed", "automatic")), Preference.created <= current.received_at
         )
-    ):
+    )
+    if approved is not None:
+        candidates = candidates.where(Preference.id.in_(approved), Preference.state == "confirmed")
+    candidates = candidates.where(memory.independent_evidence(db))
+    for row in db.scalars(candidates):
+        if approved is not None and approved.get(row.id) != row.version:
+            continue
         match = len(words & terms(row.value))
         score = match + 3 * any(k in query for k in TOPICS[row.kind])
-        if score:
+        if score and (row.kind not in {"milestone", "fact"} or row.state == "confirmed"):
             ranked.append((score, row))
-    remaining = grant.permissions["tokens"]
+    remaining = grant.permissions["tokens"] if token_cap is None else min(token_cap, grant.permissions["tokens"])
     results = []
     for _, row in sorted(ranked, key=lambda x: (-x[0], x[1].id)):
         text = row.value
@@ -218,12 +234,12 @@ class MemoryEngine:
             if old and perms == old.permissions:
                 return
             when = now()
-            keys = ("extract", "store", "recall", "automatic")
+            keys = ("extract", "store", "recall", "automatic", "facts")
             enabled = any(perms[k] for k in ("extract", "store", "recall"))
             if old and enabled and not (old.permissions["recall"] and not perms["recall"]):
                 starts = dict(old.starts)
                 for k in keys:
-                    if perms[k] and not old.permissions[k]:
+                    if perms[k] and not old.permissions.get(k):
                         starts[k] = when.isoformat()
                 old.starts, old.permissions, old.revision = starts, perms, old.revision + 1
                 return

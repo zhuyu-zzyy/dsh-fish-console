@@ -3,7 +3,11 @@ import json
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
-from app.schemas.desktop import Action, AppearanceEdit, LegacyAppearance, PetEdit
+from app.domain.conversation import MessageConflict
+from app.schemas.desktop import Action, AppearanceEdit, DesktopMessage, LegacyAppearance, PetEdit
+from app.schemas.chat import Receipt
+from app.schemas.desktop import CaptionReceipt
+from app.service.owner_topics import TopicSettings
 from app.service.desktop import DesktopConflict
 
 
@@ -44,6 +48,35 @@ def desktop_routes(desktop, authorize_settings, *, preview=False):
             raise HTTPException(401, "invalid_desktop_key")
 
     live = APIRouter(prefix="/v1/preview-desktop" if preview else "/v1/desktop", dependencies=[Depends(device)])
+
+    if not preview and desktop.chat:
+        def native(request):
+            return request.client and request.client.host in {"127.0.0.1", "::1"} and "origin" not in request.headers
+
+        @live.get("/topics")
+        def topics(request: Request):
+            if not native(request):
+                raise HTTPException(403, "native_device_required")
+            return TopicSettings(desktop.sessions, desktop.app_id).read()
+
+        @live.post("/captions")
+        def caption(data: CaptionReceipt, request: Request):
+            if not native(request):
+                raise HTTPException(403, "native_device_required")
+            try:
+                desktop.caption(data)
+                return {"recorded": True}
+            except DesktopConflict as error:
+                raise HTTPException(409, str(error)) from None
+
+        @live.post("/messages", response_model=Receipt, status_code=202)
+        def submit(entry: DesktopMessage, request: Request):
+            if not native(request) or not desktop.window.confirms_input(entry.intent()):
+                raise HTTPException(403, "native_input_required")
+            try:
+                return desktop.chat.receive_desktop(entry)
+            except MessageConflict as error:
+                raise HTTPException(409, str(error)) from None
 
     @live.put("/appearance")
     def appearance(edit: AppearanceEdit):

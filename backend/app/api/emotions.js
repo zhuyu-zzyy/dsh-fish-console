@@ -654,7 +654,7 @@ $("chatSend").onclick = async () => {
     finally { if (epoch===chatEpoch) $("chatSend").disabled=false; }
 };
 
-const petRoot = () => root + (meta?.environment === "production" ? "/preview-pet" : "/pet");
+const petRoot = () => root + (meta?.pet_lab_preview ? "/preview-pet" : "/pet");
 let petLease=null, petData=null;
 for (const [id,[name]] of Object.entries(emotions)) $("petFace").add(new Option(name,id));
 for (const [id,name] of Object.entries(reasons)) $("petStimulus").add(new Option(name,id));
@@ -707,7 +707,7 @@ async function petDo(action){
     if(r.stopped) { $("petTimeline").replaceChildren(); $("petStatus").textContent="预览已停止"; return; }
     const text=display(r.snapshot.reaction)+" · 心情"+moods[r.snapshot.mood]+" · 强度 "+r.snapshot.strength.toFixed(2)+" · 模拟活力 "+r.snapshot.energy;
     $("petTimeline").prepend(element("li",text));
-    $("petStatus").textContent="预览已更新，已连接的开发窗口会同步当前状态";
+    $("petStatus").textContent="预览已更新，已连接的预览窗口会同步当前状态";
 }
 $("petMode").onclick=petControl(async()=>{
     dialogueMode(false);
@@ -725,7 +725,7 @@ $("petSave").onclick=petControl(async()=>{
 });
 $("petGrant").onclick=petControl(async()=>{
     await api(petRoot()+"/follow","PUT",{scope:petData.scope || "",enabled:$("petFollow").checked});
-    petLease=null; await readPet(); $("petStatus").textContent="当前开发会话授权已更新";
+    petLease=null; await readPet(); $("petStatus").textContent="当前会话授权已更新";
 });
 $("petRefresh").onclick=petControl(readPet);
 window.addEventListener("pagehide",()=>{

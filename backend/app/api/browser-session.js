@@ -7,7 +7,7 @@ async function readConsoleHealth() {
     const response = await fetch("/health", {cache:"no-store"});
     if (!response.ok) throw Error("无法读取服务状态");
     const health = await response.json();
-    link.hidden = !["0011_emotion_console", "0012_emotion_dialogue"].includes(health.schema_revision);
+    link.hidden = !["0011_emotion_console", "0012_emotion_dialogue", "0013_companion_topics", "0014_companion_routing", "0015_companion_cognition"].includes(health.schema_revision);
     return health;
   } finally {
     link.removeAttribute("data-pending");

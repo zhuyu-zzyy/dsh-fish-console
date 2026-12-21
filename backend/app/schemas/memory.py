@@ -6,7 +6,7 @@ class ArchiveError(ValueError):
     pass
 
 
-Kind = Literal["hobby", "habit", "food", "communication"]
+Kind = Literal["hobby", "habit", "food", "communication", "milestone", "fact"]
 State = Literal["candidate", "confirmed", "automatic", "deleted"]
 
 
@@ -19,10 +19,13 @@ class Permissions(Input):
     store: bool = False
     recall: bool = False
     automatic: bool = False
+    facts: bool = False
     tokens: int = Field(384, ge=0, le=1024)
 
     @model_validator(mode="after")
     def auto_requires_intake(self):
+        if self.facts and not (self.extract and self.store):
+            raise ValueError("提交事实和里程碑候选需要同时允许提取和保存")
         if self.automatic and not (self.extract and self.store):
             raise ValueError("自动保存需要同时授权提取和写入")
         return self

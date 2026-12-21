@@ -34,7 +34,7 @@ output,pre {white-space:pre-wrap;overflow-wrap:anywhere;}
 <label><input id="enabled" type="checkbox"> 启用角色</label>
 <fieldset><legend>已验证的本人私聊</legend><label><input id="private_enabled" type="checkbox"> 启用专属规则</label><label>私聊称呼<input id="private_name" maxlength="32"></label><label>私聊规则<textarea id="private_persona" maxlength="12000"></textarea></label></fieldset>
 <button class="primary">保存并生效</button></form><details id="versions"><summary>版本记录</summary><label>查看版本<select id="history"></select></label><pre id="snapshot"></pre></details></section>
-<section class="card"><h2>QQ 主人绑定</h2><p id="binding"></p><button id="pair">生成私聊绑定指令</button> <button id="unbind">解除绑定</button> <button id="refreshBinding">刷新绑定状态</button><label id="proof" hidden>用本人 QQ 私聊机器人发送整行指令，10 分钟内有效<input id="pairCommand" readonly autocomplete="off" spellcheck="false"></label></section>
+<section class="card"><h2>QQ 主人绑定</h2><p id="binding"></p><a id="manageBinding" href="/mac?section=qq" hidden>在 QQ 管理中处理绑定</a><button id="pair">生成私聊绑定指令</button> <button id="unbind">解除绑定</button> <button id="refreshBinding">刷新绑定状态</button><label id="proof" hidden>用本人 QQ 私聊机器人发送整行指令，10 分钟内有效<input id="pairCommand" readonly autocomplete="off" spellcheck="false"></label></section>
 <section class="card"><h2>陪伴工作区</h2><p id="room"></p><form id="homeForm"><label>工作区名称<input id="homeName" required maxlength="120"></label><label><input id="homeEnabled" type="checkbox"> 启用固定主会话</label><button class="primary">保存工作区</button></form></section>
 <section class="card" aria-labelledby="dshHeading"><h2 id="dshHeading">DSH 外部工具</h2>
 <p id="dshState"></p><p id="dshScope"></p>
@@ -48,29 +48,83 @@ output,pre {white-space:pre-wrap;overflow-wrap:anywhere;}
 <fieldset><legend>会话与声音</legend><label>允许显示完整字幕的会话<select id="petSource"><option value="home">固定陪伴主会话</option><option value="owner_qq">已验证的本人 QQ 私聊</option></select></label>
 <label><input type="checkbox" id="petVoice"> 使用本机语音朗读所选会话的新回复</label><label><input type="checkbox" id="petOther"> 显示其他会话的活动状态</label>
 <p>其他会话只显示思考和工具状态。窗口打开或重新连接后，从下一次新回复开始。</p></fieldset><button class="primary">保存桌宠设置</button></form>
-<details><summary>一次性导入旧桌宠偏好</summary><p>选择旧版 desktop-pet.json，导入自动打开和两项轮换时长。如需同时迁入原窗口位置和缩放，可使用项目提供的 import_desktop.py 指定旧窗口偏好文件。</p><input type="file" id="oldPet" accept=".json,application/json"><button id="importPet" type="button">导入所选文件</button></details></section>
+<details><summary>一次性导入旧桌宠偏好</summary><p>选择旧版 desktop-pet.json，导入自动打开和两项轮换时长。本次导入不会改变当前窗口的位置和大小。</p><input type="file" id="oldPet" accept=".json,application/json"><button id="importPet" type="button">导入所选文件</button></details></section>
 <section class="card" id="memPane" hidden><div class="sectionHead"><h2>陪伴记忆</h2><button id="memoryRefresh">刷新记忆</button></div>
-<fieldset><legend>本人私聊授权</legend><p id="memoryTarget"></p><label><input type="checkbox" id="mem-extract"> 从本人新消息提取偏好</label><label><input type="checkbox" id="mem-store"> 保存候选和确认的偏好</label><label><input type="checkbox" id="mem-automatic"> 自动保存明确的本人陈述</label><label><input type="checkbox" id="mem-recall"> 允许相关偏好发给模型，辅助本人私聊回复</label><label>每轮记忆 Token 上限<input id="memBudget" type="number" min="0" max="1024"></label><button id="memGrant">保存授权</button></fieldset>
-<fieldset><legend>偏好与原始证据</legend><label>记录<select id="memId"></select></label><button id="memShow">查看来源与证据</button><pre id="memEvidence"></pre><div class="row"><label>分类<select id="memKind"></select></label><label>偏好内容<input id="memValue" maxlength="200"></label></div><div class="controls"><button id="memAdd">新增确认偏好</button><button id="memConfirm">确认候选</button><button id="memEdit">保存修改</button><button id="memDelete">删除记忆</button></div></fieldset>
+<fieldset><legend>本人私聊授权</legend><p id="memoryTarget"></p><label><input type="checkbox" id="mem-extract"> 从本人新消息提取偏好</label><label><input type="checkbox" id="mem-store"> 保存候选和确认的偏好</label><label><input type="checkbox" id="mem-facts"> 将本人明确要求记住的事实和里程碑提交人工确认</label><label><input type="checkbox" id="mem-automatic"> 自动保存明确的本人陈述</label><label><input type="checkbox" id="mem-recall"> 允许相关偏好发给模型，辅助本人私聊回复</label><label>每轮记忆 Token 上限<input id="memBudget" type="number" min="0" max="1024"></label><button id="memGrant">保存授权</button></fieldset>
+<fieldset><legend>记忆与原始证据</legend><label>记录<select id="memId"></select></label><button id="memShow">查看来源与证据</button><pre id="memEvidence"></pre><div class="row"><label>分类<select id="memKind"></select></label><label>记忆内容<input id="memValue" maxlength="200"></label></div><div class="controls"><button id="memAdd">新增确认记忆</button><button id="memConfirm">确认候选</button><button id="memEdit">保存修改</button><button id="memDelete">删除记忆</button></div></fieldset>
 <details><summary>加密备份与恢复</summary><p>旧 .fishmemory 仅含已确认的偏好及删除标记。恢复数据不会开通 QQ 记忆授权。</p><label>备份密码<input id="backupPass" type="password" autocomplete="off"></label><button id="backupCreate">加密导出</button>
 <label>历史备份<select id="backupId"></select></label><button id="backupGet">下载所选备份</button> <button id="backupUndo">撤销所选恢复</button>
 <label>定时备份<select id="backupDays"><option value="0">关闭</option><option value="1">每天</option><option value="7">每周</option></select></label><p id="nextBackup"></p><button id="backupTimer">保存备份计划</button>
 <label>导入文件<input id="restoreFile" type="file" accept=".fishmemory"></label><label>恢复方式<select id="restoreMode"><option value="merge">合并恢复</option><option value="full">完整恢复</option></select></label><button id="restoreCheck">校验并预览</button><div id="restorePlan"></div><button id="restoreApply" disabled>按预览恢复</button></details></section>
-<section class="card" id="outreachPane" hidden><div class="sectionHead"><h2>主动陪伴</h2><button id="coRefresh">刷新任务</button></div>
-<p id="coState"></p><form id="coForm"><label><input id="coEnabled" type="checkbox"> 允许日常主动陪伴</label><div class="row"><label>投递目标<select id="coTarget"><option value="pet">本机桌宠</option><option value="qq">本人 QQ 私聊</option></select></label><label>时区<input id="coZone" required></label><label>可打扰开始<input type="time" id="coStart" required></label><label>可打扰结束<input type="time" id="coEnd" required></label><label>两个渠道每天合计次数<input type="number" id="coDaily" min="1" max="10"></label><label>同一渠道间隔（分钟）<input type="number" id="coCool" min="1" max="10080"></label></div>
+<section class="card" id="outreachPane" hidden><div class="sectionHead"><h2>问候与回访</h2><button id="coRefresh">刷新任务</button></div>
+<details id="sharingPanel"><summary>桌宠与本人 QQ 的共享话题</summary>
+<p id="sharingState" role="status"></p>
+<p>开启后，新送达的主动问候可以在两个渠道继续。普通聊天仍留在原渠道。只把选中话题的近期对话用于模型回复。</p>
+<button id="sharingToggle" type="button" disabled>开启共享</button>
+<div id="sharingHelp" hidden><p>在本人 QQ 发送「新建话题 正文」开始共享。在桌宠输入框选择话题，或在 QQ 输入下方指令继续。接上当前唯一等待中的桌宠问候，可以直接发「继续桌宠问候 你的回复」。</p>
+<label>已授权的话题<select id="sharingTopics"></select></label><output id="sharingCommand"></output></div></details>
+<details id="cognitionPanel"><summary>话题与问候可以使用什么</summary>
+<p>选择一个具体用途，并勾选允许用于该用途的本人记忆。问候只在搭话规则通过后检索相关条目。</p>
+<label>使用位置<select id="cogTarget"></select></label><label id="cogTopicRow">问候可延续的话题<select id="cogTopic"></select></label><fieldset><legend>允许使用的已确认记忆</legend><div id="cogMemories"></div></fieldset>
+<label id="cogMoodRow"><input type="checkbox" id="cogMood"> 允许使用这个话题近期的持续心情（双方均需启用情绪表达和保存）</label>
+<button type="button" id="cogSave" disabled>保存用途授权</button><output id="cogStatus" role="status"></output></details>
+<details id="budgetPanel"><summary>上下文预算预览</summary><div class="row">
+<label>任务类型<select id="budgetPurpose"><option value="greeting">主动问候</option><option value="chat">普通私聊</option><option value="topic">共享话题</option><option value="group">群聊</option><option value="task">工具任务</option></select></label>
+<label>本轮可用输入额度<select id="budgetLimit"><option>2048</option><option>4096</option><option>8192</option><option>16384</option></select></label></div>
+<p id="budgetResult" role="status"></p><p>角色与当前请求优先。工具协议按整轮保留，剩余额度才用于可选来源。</p></details>
+<p id="coState"></p><form id="coForm"><label><input id="coEnabled" type="checkbox"> 允许日常主动陪伴</label><div class="row"><label>投递策略<select id="coTarget"><option value="smart">智能选择</option><option value="pet">本机桌宠</option><option value="qq">本人 QQ 私聊</option></select></label><label>时区<input id="coZone" required></label><label>可打扰开始<input type="time" id="coStart" required></label><label>可打扰结束<input type="time" id="coEnd" required></label><label>两个渠道每天合计次数<input type="number" id="coDaily" min="1" max="10"></label><label>两个渠道共用最短间隔（分钟）<input type="number" id="coCool" min="1" max="10080"></label></div>
+<fieldset><legend>渠道与免打扰</legend>
+<label><input type="checkbox" id="coMac"> 允许在本机判断最近是否有键鼠活动</label>
+<label><input type="checkbox" id="coQQFallback"> 智能选择时允许向已绑定的本人 QQ 主动投递</label>
+<label><input type="checkbox" id="coDnd"> 免打扰，暂停主动问候</label>
+<div class="row"><label>近期电脑活动窗口（分钟）<input type="number" id="coRecent" min="1" max="60" required></label>
+<label>选择「还在忙」后安静多久（分钟）<input type="number" id="coBusy" min="1" max="1440" required></label></div>
+<p id="coQuiet" role="status"></p></fieldset>
 <fieldset><legend>话题范围</legend><label><input type="checkbox" value="fish" name="topics"> 小鱼日常</label><label><input type="checkbox" value="drawing" name="topics"> 绘画</label><label><input type="checkbox" value="music" name="topics"> 音乐</label><label><input type="checkbox" value="food" name="topics"> 美食</label></fieldset>
-<label><input type="checkbox" id="coIdle"> 空闲时搭话</label><label>空闲多久开始（分钟）<input type="number" id="coMinutes" min="5" max="1440"></label><button class="primary">保存陪伴设置</button></form>
-<p>启用后，可在本人 QQ 私聊约定“明天下午三点问我画完了吗”，或发送“取消回访”。收到本人新消息会结束等待。</p>
-<button id="coTrial">15 秒后向所选目标试问一次</button><p id="coQQ"></p><label>近期任务<select id="coTasks"></select></label><pre id="coReceipt"></pre><button id="coCancel">取消任务</button> <button id="coEndWait">结束等待</button></section>
+<label><input type="checkbox" id="coIdle"> 空闲时搭话</label><div class="row"><label>本人发言后空闲多久开始（分钟）<input type="number" id="coMinutes" min="5" max="1440" required></label><label>等待回复时长（分钟）<input type="number" id="coWait" min="1" max="1440" required></label></div><button class="primary">保存陪伴设置</button></form>
+<p>可在本人 QQ 私聊约定回访或发送“取消回访”。要回应 QQ 里的主动问候，请使用 QQ 的「回复」引用那条问候。</p>
+<label id="trialChannelRow" hidden>本次试问渠道<select id="trialChannel"><option value="pet">本机桌宠</option><option value="qq">本人 QQ</option></select></label>
+<button id="coTrial">15 秒后向所选目标试问一次</button>
+<details id="routeLab"><summary>主动陪伴决策实验室</summary>
+<p>调整假设条件，查看会选择哪个渠道。预演只计算规则。</p>
+<form id="routeExperiment"><div class="row">
+<label>投递策略<select id="simStrategy"><option value="smart">智能选择</option><option value="pet">仅桌宠</option><option value="qq">仅本人 QQ</option></select></label>
+<label>Mac 状态<select id="simMachine"><option value="awake">清醒</option><option value="locked">锁屏</option><option value="sleeping">休眠</option><option value="unknown">状态过期或未知</option></select></label>
+<label>本机活动<select id="simActivity"><option value="recent">近期有操作</option><option value="idle">长时间无人操作</option><option value="not_authorized">未授权采集</option><option value="unknown">状态过期或未知</option></select></label>
+<label>桌宠<select id="simDesktop"><option value="interactive">在线可交互</option><option value="chat_open">聊天窗口已打开</option><option value="offline">已离线</option><option value="unknown">未收到确认</option></select></label>
+<label>QQ 连接<select id="simQQ"><option value="ready">就绪</option><option value="offline">离线</option><option value="unknown">心跳过期</option></select></label>
+<label>距主人上次发言（分钟）<input id="simAge" type="number" min="0" max="10080" value="35" required></label>
+<label>开始搭话的空闲时长（分钟）<input id="simIdle" type="number" min="5" max="1440" value="30" required></label>
+<label>今日已投递次数<input id="simCount" type="number" min="0" max="100" value="0" required></label>
+<label>每日合计上限<input id="simDaily" type="number" min="1" max="10" value="2" required></label></div>
+<label><input type="checkbox" id="simGranted"> 已授权本人 QQ 主动投递</label>
+<label><input type="checkbox" id="simChat"> 正在本人 QQ 聊天</label>
+<label><input type="checkbox" id="simBusy"> 主人选择了「还在忙」</label>
+<label><input type="checkbox" id="simDnd"> 处于免打扰</label>
+<label><input type="checkbox" id="simQuiet"> 超出允许时段</label>
+<label><input type="checkbox" id="simWait"> 已有问候等待回复或核实</label>
+<label><input type="checkbox" id="simCool"> 未到最短间隔</label>
+<button class="primary">预演这次决策</button></form><p id="simResult" role="status"></p></details>
+<details id="routingHistory"><summary>最近的主动陪伴决策</summary><div id="coDecisions"></div></details>
+<h3>当前主动任务</h3><pre id="coCurrent" role="status"></pre>
+<button id="coCancel" disabled>取消当前任务</button> <button id="coEndWait" disabled>结束当前等待</button>
+<details><summary>其他任务记录</summary><label>选择记录<select id="coTasks"></select></label><pre id="coReceipt"></pre>
+<button id="coHistoryCancel" hidden>取消所选任务</button> <button id="coHistoryEnd" hidden>结束所选等待</button></details>
+<details><summary>最近一次 QQ 主动投递记录</summary><pre id="coQQ"></pre></details></section>
 <section class="card" id="screenPane" hidden><div class="sectionHead"><h2>屏幕感知</h2><button id="scRefresh">刷新权限</button></div><p id="scStatus"></p><form id="scForm">
 <label><input type="checkbox" id="scEnabled"> 允许为本人 QQ 会话手动截取主屏指定区域</label><label><input type="checkbox" id="scPaused"> 暂停感知并清除预览</label>
 <div class="row"><label>距主屏左侧<input type="number" id="scX" min="0"></label><label>距主屏顶部<input type="number" id="scY" min="0"></label><label>区域宽度<input type="number" id="scWidth" min="32" max="1600"></label><label>区域高度<input type="number" id="scHeight" min="32" max="1200"></label><label>本地预览秒数<input type="number" id="scTtl" min="5" max="120"></label><label>授权用途<select id="scPurpose"><option value="local_preview">仅本机预览</option><option value="owner_screen_assistance">本人会话的看图协助</option></select></label></div>
 <label><input id="scExternal" type="checkbox"> 允许将手动选定的单张预览发送至当前模型网关</label><button id="scSave" class="primary">保存感知设置</button> <output id="scSaveStatus"></output></form>
 <button id="scProbe">用合成色块验证网关识图</button> <button id="scCapture">本机截图预览</button> <button id="scAnalyze" disabled>发送此预览并描述</button><img id="scImage" hidden alt="本机限时预览" style="display:block;max-width:100%;margin:12px 0"><p id="scResult"></p></section>
-<details><summary>服务与迁移状态</summary><p>旧版桌宠输入和录音、B 站及游戏尚未迁移。</p><button id="reloadAll">重新读取全部设置</button></details></div></main><script>
+<details><summary>服务与迁移状态</summary><p>桌宠支持本机文字对话。录音、B 站及游戏尚未迁移。</p><button id="reloadAll">重新读取全部设置</button></details></div></main><script>
 "use strict";
 const el=id=>document.getElementById(id), fields=["label","self_name","owner_name","persona","enabled","private_enabled","private_name","private_persona"];
 let token="",data,active;
+const macSection=document.body.dataset.macSection;
+if(macSection==="role"){
+ el("manageBinding").hidden=false;
+ for(const k of ["pair","unbind","refreshBinding"])el(k).hidden=true;
+}
 const sessionChanges=typeof BroadcastChannel === "function" ? new BroadcastChannel("fish-console-session") : null;
 async function api(path="",method="GET",body){
  const headers={"Content-Type":"application/json"};
@@ -85,24 +139,39 @@ function options(id,rows,value){el(id).replaceChildren(...rows.map(([key,label])
 function role(){active=data.roles.find(r=>r.id===el("roleId").value);el("roleMeta").textContent=active.id+" · v"+active.revision+(active.source_versions?" · 旧角色修订 "+active.source_versions.legacy_role_revision+" / 私聊修订 "+active.source_versions.legacy_private_revision:"");
  for(const f of fields){const x=el(f);if(x.type==="checkbox")x.checked=active.content[f];else x.value=active.content[f]}
  el("versions").open=false;el("snapshot").textContent=""}
-function binding(s){el("binding").textContent=s.owner_bound?"已绑定官方 QQ 私聊身份":s.pairing_until?"等待在机器人私聊中发送绑定指令":"尚未绑定";
- el("pair").disabled=s.owner_bound;el("unbind").disabled=!s.owner_bound&&!s.pairing_until;if(s.owner_bound||!s.pairing_until){el("pairCommand").value="";el("proof").hidden=true}}
-async function load(){const prior=el("roleId").value;data=await api();const a=data.agent;
+function binding(s){el("binding").textContent=s.owner_bound?"已绑定官方 QQ 私聊身份":s.pairing_until?"等待在机器人私聊中发送绑定指令":s.current_bot===false?"请先配置并连接 QQ 机器人，再生成绑定指令。":"尚未绑定";
+ el("pair").disabled=s.owner_bound||s.current_bot===false;el("unbind").disabled=!s.owner_bound&&!s.pairing_until;if(s.owner_bound||!s.pairing_until){el("pairCommand").value="";el("proof").hidden=true}}
+async function loadBinding(){
+ const result=await browserFetch("/v1/mac/binding",{cache:"no-store"});
+ if(!result.ok)throw Error("绑定信息读取失败，请重新打开控制中心。");
+ data=await result.json();
+ binding(data);
+}
+async function load(){
+ if(macSection==="qq")return loadBinding();
+ if(macSection==="pet")return loadPet();
+ if(macSection==="agent")return loadDsh(false);
+ if(macSection==="memory")return loadMemory();
+ if(macSection==="active")return loadCompanion();
+ if(macSection==="system")return loadScreen();
+ const prior=el("roleId").value;data=await api();const a=data.agent;
  el("agentMeta").textContent="Agent ID · "+a.id;el("agentName").value=a.name;el("agentEnabled").checked=a.enabled;
  const opts=data.roles.map(r=>[r.id,r.content.label]);options("agentRole",opts,a.role_id);options("roleId",opts,prior||a.role_id);role();binding(data);
  el("room").textContent="工作区 "+data.home.id+" · 固定会话 #"+data.home.session_id;el("homeName").value=data.home.name;el("homeEnabled").checked=data.home.enabled;
- await Promise.all([loadDsh(false),loadPet()]);}
+ if(!macSection)await Promise.all([loadDsh(false),loadPet()]);}
 readConsoleHealth().then(h=>{
+ for(const id of ["cognitionPanel","budgetPanel"])el(id).hidden=h.schema_revision!=="0015_companion_cognition";
  el("serviceBuild").textContent="小肥鱼 v"+h.version+" · "+h.build.slice(0,12)+" · 数据库 "+h.schema_revision;
 }).catch(()=>{});
 let pet;
 const tabs=[["agentForm","roleForm","binding"],["homeForm"],["dshHeading"],["petPane"],["memPane"],["outreachPane"],["screenPane"]];
 function tab(index){
+ if(index!==5)el("cognitionPanel").open=false;
  tabs.forEach((ids,i)=>ids.forEach(id=>el(id).closest("section").hidden=i!==index));
  for(const [i,b] of [...el("tabs").children].entries())b.setAttribute("aria-pressed",String(i===index));
 }
 for(const [index,b] of [...el("tabs").children].entries())b.onclick=async()=>{clearScreen();tab(index);try{if(index===4)await loadMemory();if(index===5)await loadCompanion();if(index===6)await loadScreen()}catch(e){el("notice").textContent=e.message}};
-tab(0);
+tab(({agent:2,pet:3,memory:4,active:5,system:6})[macSection]??0);
 const petFields={scale:"petScale",scene:"petScene",expression:"petExpression",auto_open:"petAuto",voice:"petVoice",reduced:"petReduced",other_status:"petOther",source:"petSource",swing:"petSwing",eat_rice:"petEat"};
 options("petExpression",Object.entries({auto:"场景默认",random:"随机",neutral:"自然",happy:"开心",innocent:"呆萌",content:"满足",drowsy:"困倦",closed:"闭眼"}));
 function windowState(w){
@@ -110,6 +179,7 @@ function windowState(w){
  for(const b of el("petActions").children)b.disabled=(!w.opened && !["open","recall"].includes(b.dataset.action));
 }
 async function loadPet(){pet=await api("/desktop");windowState(pet.window);
+ delete el("petForm").dataset.edited;
  for(const [k,id] of Object.entries(petFields)){const x=el(id);if(x.type==="checkbox")x.checked=pet.options[k];else x.value=pet.options[k]}
  el("petSource").options[1].disabled=!pet.owner_room;el("importPet").disabled=pet.imported;
 }
@@ -118,10 +188,16 @@ listen("petForm","submit",async()=>{
  await api("/desktop","PUT",{revision:pet.revision,options:opt});await loadPet();el("notice").textContent="桌宠设置已保存";
 });
 listen("petRefresh","click",async()=>windowState((await api("/desktop")).window));
-for(const b of el("petActions").children)b.onclick=async()=>{try{
+for(const b of el("petActions").children){
+ if(macSection==="pet"&&b.dataset.action!=="stopSpeech"){
+  b.dataset.actionMac=b.dataset.action==="open"?"show":b.dataset.action;
+  continue;
+ }
+ b.onclick=async()=>{try{
  if(b.dataset.action==="close"&&!confirm("关闭桌宠窗口？"))return;
  windowState(await api("/desktop/window/"+b.dataset.action,"POST"));el("notice").textContent="";
 }catch(e){el("notice").textContent=e.message}};
+}
 listen("importPet","click",async()=>{
  const file=el("oldPet").files[0];if(!file||file.size>65536)throw Error("请选择旧版桌宠偏好文件（64 KB 以内）");
  const p=JSON.parse(await file.text());if(typeof p.desktopByDefault!=="boolean"||!p.rotation)throw Error("文件缺少桌宠偏好");
@@ -137,6 +213,7 @@ async function loadDsh(check){
  el("dshScope").textContent="只读作业自检 · "+dsh.name+" v"+dsh.version+" · 仅已验证的本人 QQ 私聊";
  el("dshToggle").textContent=dsh.enabled?"停用工具":"启用工具";el("dshCheck").disabled=!dsh.enabled;
  el("dshTasks").replaceChildren();
+ if(macSection&&!dsh.tasks.length)el("dshTasks").textContent="暂无委托记录。";
  if(!dsh.tasks.length){el("dshTasks").textContent="暂无委托记录";return}
  for(const task of dsh.tasks){
   const item=document.createElement("p"); item.style.overflowWrap="anywhere";
@@ -181,7 +258,7 @@ async function showVersion(){const r=await api("/roles/"+encodeURIComponent(acti
 el("versions").addEventListener("toggle",async()=>{if(!el("versions").open)return;try{const rows=await api("/roles/"+encodeURIComponent(active.id)+"/versions");options("history",rows.map(r=>[r.revision,"v"+r.revision+" · "+new Date(r.created_at).toLocaleString()]));await showVersion()}catch(e){el("notice").textContent=e.message}});
 listen("history","change",showVersion);
 listen("pair","click",async()=>{const r=await api("/owner/pairing","POST",{revision:data.agent.revision});await load();el("pairCommand").value=r.command;el("proof").hidden=false;el("pairCommand").select()});
-listen("refreshBinding","click",async()=>{const current=await api();binding(current);if(current.agent.revision!==data.agent.revision)el("notice").textContent="配置已有变化，重新加载设置可编辑最新版本。"});
+listen("refreshBinding","click",async()=>{if(macSection==="qq")return loadBinding();const current=await api();binding(current);if(current.agent.revision!==data.agent.revision)el("notice").textContent="配置已有变化，重新加载设置可编辑最新版本。"});
 listen("unbind","click",async()=>{if(confirm("解除当前绑定并撤销待用指令？")){await api("/owner/unbind","POST",{revision:data.agent.revision});await load()}});
 async function restoreSettings(){
  try{
@@ -190,6 +267,6 @@ async function restoreSettings(){
  }catch{el("notice").textContent="未能恢复设置登录，请重新打开启动器或手动解锁。"}
  el("login").hidden=false;
 }
-if(location.protocol==="file:")location.replace("http://127.0.0.1:18764/settings");
-else window.addEventListener("DOMContentLoaded",restoreSettings);
+if(location.protocol==="file:")location.replace("http://127.0.0.1:18801/settings");
+else if(!macSection)window.addEventListener("DOMContentLoaded",restoreSettings);
 </script><script src="/assets/memory-settings.js"></script><script src="/assets/companion-settings.js"></script></body></html>

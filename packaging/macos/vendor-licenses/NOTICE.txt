@@ -1,0 +1,43 @@
+Fish Companion for macOS (local release candidate)
+Runtime notices and source identification
+
+- CPython 3.13.11 PSF / historical notices: cpython/LICENSE.cpython.txt and
+  ../lib/python3.13/LICENSE.txt. The install-only Apple Silicon binaries are
+  from Astral python-build-standalone 20260127. Notices for their linked
+  components are copied from python/licenses in the matching full archive.
+  https://github.com/astral-sh/python-build-standalone/releases/tag/20260127
+  Archive cpython-3.13.11+20260127-aarch64-apple-darwin-pgo+lto-full.tar.zst
+  SHA256 ff7e2bb25f1f29067a0663af42b32980b0da295b948238d5e3fc09d2b27228a6
+  The distribution here omits Tk, build headers, pip, tests and developer
+  utilities. These omissions do not change Python language source files.
+- Node.js 25.5.0: Node-LICENSE.txt includes third-party notices. Only the
+  Node executable for Darwin ARM64 is supplied. No npm, npm dependencies,
+  home-directory files or global installations are required.
+- PostgreSQL 18.3: PostgreSQL-COPYRIGHT.txt. Built locally from unmodified
+  sources for macOS arm64 without readline or ICU. The private server binds
+  to a local Unix domain socket. No system-wide installation is necessary.
+- Python package names, origins, exact versions, distribution hashes and
+  paths to notices are indexed in runtime.json. Package texts are kept in
+  ../lib/python3.13/site-packages/*.dist-info/licenses/. Dynamic-library
+  install names and ad-hoc signatures are adjusted for app relocation.
+  Python modules are loaded separately from the application's own sources.
+- Psycopg and psycopg-binary 3.3.9: GNU LGPL version 3 and accompanying
+  psycopg/GPL-3.0.txt. No restriction on debugging modified versions of
+  these libraries is imposed by this build. Upstream corresponding sources:
+  https://github.com/psycopg/psycopg/tree/3.3.9
+  https://pypi.org/project/psycopg/3.3.9/#files
+  Users can substitute compatible libraries in the runtime build before
+  ad-hoc signing. The wheel dynamically links to libpq 18.6 (PostgreSQL
+  license), OpenSSL 3.5.9 (Apache 2.0 in cpython/LICENSE.openssl-3.txt),
+  MIT Kerberos 1.22.2 (see notices below) and OpenLDAP 2.6.16.
+  See psycopg/Kerberos-1.22.2-NOTICE.txt and psycopg/OpenLDAP-2.6.16-*.txt.
+  https://kerberos.org/dist/krb5/1.22/krb5-1.22.2.tar.gz
+  https://www.openldap.org/software/download/OpenLDAP/openldap-release/openldap-2.6.16.tgz
+  https://www.postgresql.org/ftp/source/v18.6/
+  https://openssl-library.org/source/
+- Certifi 2026.11.20 and its Mozilla CA data: MPL-2.0. Source and files:
+  https://pypi.org/project/certifi/2026.11.20/#files
+- This local test build has not been signed for public distribution,
+  submitted to a notary or cleared for public distribution. Before any
+  external release provide the corresponding source materials required
+  by applicable licenses, including those of the LGPL libraries.

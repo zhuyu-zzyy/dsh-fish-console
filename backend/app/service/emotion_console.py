@@ -59,6 +59,7 @@ class EmotionConsole:
                 profile = emotions.profile(db, agent.role_id)
                 result.update(
                     pet_lab_available=getattr(self, 'pet_lab_available', False),
+                    pet_lab_preview=getattr(self, 'pet_lab_preview', False),
                     dialogue_available=getattr(self, 'dialogue_available', False),
                     role_id=agent.role_id,
                     policy_revision=policy.revision,

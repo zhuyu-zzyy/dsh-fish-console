@@ -323,7 +323,11 @@ def test_gateway_receives_only_the_schema_and_the_authorized_message():
         return httpx.Response(200,json={"model":"fixture","id":"a","usage":{"total_tokens":66},"choices":[{
             "index":0,"finish_reason":"stop","message":{"role":"assistant","content":'{"situation":"difficulty","intensity":0.8,"confidence":0.86}'}}]})
     m=Kimi("https://fixture.invalid/v1","fixture","fixture",httpx.MockTransport(respond))
-    try: result=semantic.classify(COMPLEX,remote=m.appraise)
+    from app.utils import model_egress as egress
+    def approved(messages, *args):
+        with egress.authorized("synthetic_advice", messages, lambda: None):
+            return m.appraise(messages, *args)
+    try: result=semantic.classify(COMPLEX,remote=approved)
     finally: m.close()
     assert result.kind=="user_difficulty" and result.usage["total_tokens"]==66
     p=bodies[0]

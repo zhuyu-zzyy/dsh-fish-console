@@ -3,14 +3,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from dotenv import dotenv_values
-
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 def configuration() -> dict:
-    return {**dotenv_values(ROOT / ".runtime" / "local.env"), **dotenv_values(ROOT / ".env"), **os.environ}
+    """CLI and migrations use explicit environment variables only.
+
+    A checkout can still contain the old installation's .env and .runtime.
+    The macOS app supplies its own settings from its private profile.
+    """
+    return dict(os.environ)
 
 
 def database_url(values: dict) -> str:
@@ -55,11 +58,6 @@ class Settings:
         if bool(app_id) != bool(secret):
             raise ValueError("Configure QQ_APP_ID and QQ_APP_SECRET together")
         settings_token = values.get("FISH_SETTINGS_TOKEN") or ""
-        key_file = ROOT / ".runtime" / "settings-token"
-        if not settings_token and key_file.is_file():
-            if key_file.stat().st_mode & 0o077:
-                raise ValueError("Settings token file must be private (0600)")
-            settings_token = key_file.read_text().strip()
         return cls(database_url(values), ingest, admin, key, base, qq_app_id=app_id, qq_app_secret=secret,
                    settings_token=settings_token, dsh_directory=Path(values.get("FISH_DSH_DIRECTORY") or cls.dsh_directory),
                    pet_directory=Path(values.get("FISH_PET_DIRECTORY") or cls.pet_directory))

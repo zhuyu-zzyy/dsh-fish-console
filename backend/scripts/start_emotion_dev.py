@@ -21,7 +21,7 @@ from sqlalchemy.engine import URL
 from app.bootstrap import create_app
 from app.core.config import ROOT, Settings
 from app.core.db import connect
-from app.core.version import build_id
+from app.core.version import SCHEMA_REVISION, build_id
 from app.schemas.identity import HomeEdit
 from app.service.agent_settings import AgentSettings
 from app.service.monitor_sessions import MonitorSessions
@@ -81,9 +81,9 @@ def offline_app(cfg, label="development", model=None, pet_studio=False):
     return app
 
 
-def development_model():
+def development_model(directory=None):
     from app.stores.kimi import Kimi
-    path = DIRECTORY / "model.json"
+    path = (directory or DIRECTORY) / "model.json"
     if not path.is_file():
         return OfflineModel()
     if path.is_symlink() or path.stat().st_mode & 0o077:
@@ -98,17 +98,18 @@ def app_factory():
     return offline_app(settings(), model=development_model(), pet_studio=True)
 
 
-def prepare_database():
-    SOCKET.mkdir(mode=0o700, exist_ok=True)
-    if SOCKET.is_symlink() or SOCKET.stat().st_uid != os.getuid() or SOCKET.stat().st_mode & 0o077:
+def prepare_database(*, directory=None, socket_dir=None, port=None, database="fish_emotion_dev", config=None, initialize=None):
+    directory, socket_dir, port = directory or DIRECTORY, socket_dir or SOCKET, port or PG_PORT
+    socket_dir.mkdir(mode=0o700, exist_ok=True)
+    if socket_dir.is_symlink() or socket_dir.stat().st_uid != os.getuid() or socket_dir.stat().st_mode & 0o077:
         raise RuntimeError("开发库套接字目录权限不合适")
     bins = pg_bin(18)
-    data = DIRECTORY / "pgdata"
+    data = directory / "pgdata"
     env = {
         "PATH": os.defpath,
         "LC_ALL": "C",
-        "PGHOST": str(SOCKET),
-        "PGPORT": str(PG_PORT),
+        "PGHOST": str(socket_dir),
+        "PGPORT": str(port),
         "PGUSER": "fish_dev",
     }
 
@@ -118,24 +119,24 @@ def prepare_database():
     if not (data / "PG_VERSION").is_file():
         pg("initdb", "-D", data, "-U", "fish_dev", "--encoding=UTF8", "--locale=C", "--auth=trust")
     if pg("pg_ctl", "-D", data, "status", check=False).returncode:
-        opts = shlex.join(["-k", str(SOCKET), "-p", str(PG_PORT), "-c", "listen_addresses="])
-        pg("pg_ctl", "-D", data, "-l", DIRECTORY / "postgres.log", "-o", opts, "-w", "start")
-    with psycopg.connect(host=str(SOCKET), port=PG_PORT, user="fish_dev", dbname="postgres") as conn:
-        exists = conn.execute("SELECT 1 FROM pg_database WHERE datname='fish_emotion_dev'").fetchone()
+        opts = shlex.join(["-k", str(socket_dir), "-p", str(port), "-c", "listen_addresses="])
+        pg("pg_ctl", "-D", data, "-l", directory / "postgres.log", "-o", opts, "-w", "start")
+    with psycopg.connect(host=str(socket_dir), port=port, user="fish_dev", dbname="postgres") as conn:
+        exists = conn.execute("SELECT 1 FROM pg_database WHERE datname=%s", (database,)).fetchone()
     if not exists:
-        pg("createdb", "fish_emotion_dev")
-    secret_file = DIRECTORY / "keys.json"
+        pg("createdb", database)
+    secret_file = directory / "keys.json"
     if not secret_file.exists():
         with secret_file.open("x") as out:
             json.dump({key: secrets.token_urlsafe(32) for key in ("ingest", "read", "settings")}, out)
-    cfg = settings()
+    cfg = (config or settings)()
     db, sessions = connect(cfg.database_url)
     try:
         with db.begin() as conn:
             migration = Config(str(ROOT / "alembic.ini"))
             migration.attributes["connection"] = conn
             command.upgrade(migration, "head")
-        marker = DIRECTORY / "initialized"
+        marker = directory / "initialized"
         if not marker.exists():
             service = AgentSettings(sessions, "")
             state = service.state()
@@ -143,6 +144,8 @@ def prepare_database():
                 service.update(
                     "home", HomeEdit(revision=state["agent"]["revision"], name="开发陪伴工作区", enabled=True)
                 )
+            if initialize:
+                initialize(sessions, cfg)
             marker.touch()
     finally:
         db.dispose()
@@ -164,7 +167,7 @@ def main():
                 health = client.get("/health").raise_for_status().json()
             except httpx.ConnectError:
                 return False
-            if health.get("build") != build_id() or health.get("schema_revision") != "0012_emotion_dialogue":
+            if health.get("build") != build_id() or health.get("schema_revision") != SCHEMA_REVISION:
                 raise RuntimeError("开发端口已被其他构建占用")
             return True
 

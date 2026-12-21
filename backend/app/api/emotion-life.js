@@ -43,7 +43,7 @@
     });
     runAction("lifeSave", async () => {
         saved = await api(root+"/life/schedule","PUT",{role_id:saved.role_id,revision:saved.revision,schedule:schedule($("lifeEnabled").checked)});
-        $("lifeNotice").textContent = "开发角色作息已保存 · 版本 "+saved.revision;
+        $("lifeNotice").textContent = "角色作息已保存 · 版本 "+saved.revision;
     });
     runAction("lifeSourceSave", async () => {
         if (selected !== key) throw new Error("会话范围已变化，请重新打开实验室");
@@ -107,9 +107,10 @@
     runAction("lifePet",async()=>{
         if (!result) return;
         const selectedMinute = result.samples[num("lifeCursor")].minute;
-        await api(petRoot+"/window/open","POST");
-        const response=await api(petRoot+"/preview","POST",{action:"life",lease:petLease, experiment:{...experiment,until_minute:Math.floor(selectedMinute)}});
-        petLease=response.lease; $("lifeNotice").textContent="已把所选时间点发送到开发桌宠";
+        const endpoint = petRoot();
+        await api(endpoint+"/window/open","POST");
+        const response=await api(endpoint+"/preview","POST",{action:"life",lease:petLease, experiment:{...experiment,until_minute:Math.floor(selectedMinute)}});
+        petLease=response.lease; $("lifeNotice").textContent="已把所选时间点发送到预览桌宠";
     });
     runAction("lifePetStop",async()=>{
         if(petLease) await petDo("stop");

@@ -2,7 +2,7 @@
 #import <AppKit/AppKit.h>
 #import <WebKit/WebKit.h>
 
-// A borderless accessory panel. The plugin and this child communicate only through its pipes.
+// A borderless accessory panel. The host and this child communicate only through their pipes.
 @interface PetPanel : NSPanel
 @end
 @implementation PetPanel
@@ -38,8 +38,14 @@ static NSString *const rightAnchorKey = @"DSHFishPetRightAnchor";
   }
   return self;
 }
-- (NSString *)stringForKey:(NSString *)key { return self.values[key]; }
-- (NSInteger)integerForKey:(NSString *)key { return [self.values[key] integerValue]; }
+- (NSString *)stringForKey:(NSString *)key {
+  id value = self.values[key];
+  return [value isKindOfClass:NSString.class] ? value : nil;
+}
+- (NSInteger)integerForKey:(NSString *)key {
+  id value = self.values[key];
+  return [value isKindOfClass:NSNumber.class] ? [value integerValue] : 0;
+}
 - (void)setObject:(id)value forKey:(NSString *)key { self.values[key] = value; [self.values writeToFile:self.path atomically:YES]; }
 - (void)setInteger:(NSInteger)value forKey:(NSString *)key { [self setObject:@(value) forKey:key]; }
 - (void)removeObjectForKey:(NSString *)key { [self.values removeObjectForKey:key]; [self.values writeToFile:self.path atomically:YES]; }
@@ -91,6 +97,8 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
 @property(strong) NSURL *audioFile;
 @property(copy) NSDictionary *micRequest;
 @property(strong) NSNumber *generation;
+@property BOOL appWindow, appPreview;
+@property(copy) NSDictionary *lastView;
 @end
 @implementation PetApp
 - (void)layoutPet {
@@ -156,8 +164,10 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
   [self layoutPet];
 }
 - (void)applicationDidChangeScreenParameters:(NSNotification *)note {
-  if (self.panel)
+  if (self.panel) {
+    self.dragging = NO;
     [self layoutPet];
+  }
 }
 - (void)toPage:(NSDictionary *)msg {
   [self.web callAsyncJavaScript:@"window.fishReceive(update)"
@@ -267,7 +277,12 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
   config.websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];
   config.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;
 #ifdef FISH_STANDALONE
-  [config.userContentController addUserScript:[[WKUserScript alloc] initWithSource:@"window.fishIndependent = true; window.fishEmotionStudio = true"
+  NSString *profile = NSProcessInfo.processInfo.environment[@"FISH_APP_WINDOW"];
+  self.appWindow = [profile isEqual:@"main"];
+  self.appPreview = [profile isEqual:@"preview"];
+  NSString *flags = self.appWindow ? @"window.fishIndependent = true; window.fishEmotionStudio = true; window.fishMacApp = true"
+                                   : @"window.fishIndependent = true; window.fishEmotionStudio = true";
+  [config.userContentController addUserScript:[[WKUserScript alloc] initWithSource:flags
       injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
 #endif
   [config setURLSchemeHandler:self forURLScheme:@"fishpet"];
@@ -279,7 +294,7 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
                                   styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
                                     backing:NSBackingStoreBuffered
                                       defer:NO];
-  self.panel.title = @"小肥鱼 · 情绪开发桌宠";
+  self.panel.title = self.appPreview ? @"小肥鱼 · 表情预览" : @"小肥鱼 · 桌宠";
   self.panel.delegate = self;
   self.panel.releasedWhenClosed = NO;
   self.panel.level = NSFloatingWindowLevel;
@@ -291,11 +306,13 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
   self.panel.backgroundColor = NSColor.clearColor;
   self.panel.hasShadow = NO;
   self.panel.hidesOnDeactivate = NO;
+  self.panel.becomesKeyOnlyIfNeeded = YES;
+  self.panel.animationBehavior = NSWindowAnimationBehaviorNone;
   self.panel.collectionBehavior =
       NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
   id defaults = petDefaults();
   NSInteger savedScale = [defaults integerForKey:scaleKey];
-  self.scale = savedScale >= 20 && savedScale <= 100 ? savedScale : 100;
+  self.scale = savedScale >= 20 && savedScale <= 100 ? savedScale : (self.appWindow || self.appPreview ? 50 : 100);
   NSString *savedAnchor = [defaults stringForKey:anchorKey];
   NSString *rightAnchor = [defaults stringForKey:rightAnchorKey];
   if (rightAnchor) {
@@ -309,6 +326,10 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
     [self.panel setFrameUsingName:@"DSHFishPetPosition"];
 #endif
     self.petAnchor = NSMakePoint(NSMidX(self.panel.frame), NSMinY(self.panel.frame));
+  }
+  if (!isfinite(self.petAnchor.x) || !isfinite(self.petAnchor.y)) {
+    self.rightDocked = NO;
+    self.petAnchor = NSMakePoint(NSMidX(desktop), NSMidY(desktop));
   }
   [self layoutPet];
   self.web = [[WKWebView alloc] initWithFrame:self.panel.contentView.bounds configuration:config];
@@ -344,6 +365,12 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
 #ifdef FISH_STANDALONE
           NSString *op = msg[@"kind"];
           if ([op isEqual:@"studioSnapshot"]) {
+            // An ordinary app instance must never persist the WebView, which
+            // may contain an authorised caption or a private unsent draft.
+            if ((self.appWindow || self.appPreview ||
+                 [NSBundle.mainBundle.executablePath hasSuffix:@".app/Contents/Helpers/FishPet"]) &&
+                ![NSProcessInfo.processInfo.environment[@"FISH_QA"] isEqual:@"1"])
+              return;
             NSString *geometry = NSProcessInfo.processInfo.environment[@"FISH_PET_GEOMETRY"];
             if (!geometry || !self.panel.visible) return;
             NSString *path = [geometry.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"preview.png"];
@@ -357,7 +384,9 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
           if ([op isEqual:@"hide"]) { [self.panel orderOut:nil]; return; }
           if ([op isEqual:@"recall"]) {
             NSRect bounds = NSScreen.mainScreen.visibleFrame;
-            [self finishDrag:NSMakeRect(NSMidX(bounds)-petWidth/2, NSMidY(bounds)-petHeight/2, petWidth, petHeight)];
+            self.dragging = NO;
+            CGFloat w = round(petWidth * self.scale / 100.), h = round(petHeight * self.scale / 100.);
+            [self finishDrag:NSMakeRect(NSMidX(bounds)-w/2, NSMidY(bounds)-h/2, w, h)];
             [self.panel orderFrontRegardless]; return;
           }
           if ([op isEqual:@"geometry"]) {
@@ -399,7 +428,7 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
   NSSet *scripts = [NSSet setWithArray:@[
     @"desktop/pet.html", @"desktop/pet.css", @"desktop/pet.js", @"desktop/right-peek.png", @"controller.js", @"actions.js", @"voice.js",
 #ifdef FISH_STANDALONE
-    @"desktop/independent.js", @"expression-engine.js",
+    @"desktop/independent.js", @"desktop/local-chat.js", @"expression-engine.js",
 #endif
     @"speech-text.js", @"cues.js", @"renderer.js", @"core.js", @"scenes.js", @"idle-rotation.js", @"purism.wasm"
   ]];
@@ -426,7 +455,7 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
                                  HTTPVersion:@"HTTP/1.1"
                                 headerFields:@{
                                   @"Content-Type" : mime[name.pathExtension] ?: @"text/plain",
-                                  @"Access-Control-Allow-Origin" : @"*",
+                                  @"Access-Control-Allow-Origin" : @"fishpet://avatar",
                                   @"Cache-Control" : @"no-store"
                                 }];
   [task didReceiveResponse:response];
@@ -453,8 +482,60 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
   emit(@{@"kind" : @"error", @"message" : err.localizedDescription});
   [NSApp terminate:nil];
 }
+#ifdef FISH_STANDALONE
+- (NSMenuItem *)addTo:(NSMenu *)menu title:(NSString *)title action:(NSString *)command {
+  NSMenuItem *item = [menu addItemWithTitle:title action:@selector(choose:) keyEquivalent:@""];
+  item.target = self;
+  item.representedObject = command;
+  return item;
+}
+- (void)choose:(NSMenuItem *)item {
+  NSString *cmd = item.representedObject;
+  if ([cmd isEqual:@"settings"] || [cmd isEqual:@"chat"] || [cmd isEqual:@"hide"] ||
+      [cmd hasPrefix:@"scene:"] || [cmd hasPrefix:@"scale:"]) {
+    [self toPage:@{@"kind":@"petCommand", @"name":cmd, @"generation":self.generation}];
+  } else {
+    emit(@{@"kind":@"appAction", @"action":cmd, @"generation":self.generation});
+  }
+}
+- (void)showPetMenu {
+  if (!self.appWindow || !self.panel.visible || !self.generation) return;
+  NSMenu *menu = [[NSMenu alloc] initWithTitle:@"小肥鱼"];
+  [self addTo:menu title:@"和小肥鱼聊天" action:@"chat"];
+  [self addTo:menu title:@"控制中心…" action:@"center"];
+  [menu addItem:NSMenuItem.separatorItem];
+  NSMenu *scenes = [[NSMenu alloc] initWithTitle:@"切换场景"];
+  [menu addItemWithTitle:scenes.title action:nil keyEquivalent:@""].submenu = scenes;
+  for (NSArray *pair in @[@[@"auto",@"自动轮换"], @[@"main",@"聊天立姿"], @[@"swing",@"荡秋千"],
+                          @[@"eat_rice",@"吃白米饭"], @[@"sleep",@"躺床睡觉"]]) {
+    NSMenuItem *item = [self addTo:scenes title:pair[1] action:[@"scene:" stringByAppendingString:pair[0]]];
+    if ([pair[0] isEqual:self.lastView[@"mode"]]) item.state = NSControlStateValueOn;
+  }
+  NSMenu *sizes = [[NSMenu alloc] initWithTitle:@"桌宠大小"];
+  [menu addItemWithTitle:sizes.title action:nil keyEquivalent:@""].submenu = sizes;
+  for (NSNumber *n in @[@25,@50,@75,@100]) {
+    NSMenuItem *item = [self addTo:sizes title:[NSString stringWithFormat:@"%@%%", n]
+                              action:[@"scale:" stringByAppendingString:n.stringValue]];
+    if (self.scale == n.integerValue) item.state = NSControlStateValueOn;
+  }
+  [self addTo:menu title:@"大小、表情与动作…" action:@"settings"];
+  [self addTo:menu title:[self.lastView[@"voice"] boolValue] ? @"静音" : @"开启朗读" action:@"mute"];
+  [menu addItem:NSMenuItem.separatorItem];
+  [self addTo:menu title:@"切换免打扰" action:@"dnd"];
+  [self addTo:menu title:@"主动陪伴…" action:@"active"];
+  [self addTo:menu title:@"记忆管理…" action:@"memory"];
+  [self addTo:menu title:@"陪伴设置…" action:@"role"];
+  [menu addItem:NSMenuItem.separatorItem];
+  [self addTo:menu title:@"隐藏桌宠" action:@"hide"];
+  [self addTo:menu title:@"仅关闭桌宠" action:@"close"];
+  [self addTo:menu title:@"退出小肥鱼" action:@"quit"];
+  [menu popUpMenuPositioningItem:nil atLocation:NSEvent.mouseLocation inView:nil];
+}
+#endif
 - (void)userContentController:(WKUserContentController *)ctrl didReceiveScriptMessage:(WKScriptMessage *)msg {
-  if (!msg.frameInfo.isMainFrame || ![msg.frameInfo.request.URL.host isEqual:@"avatar"] ||
+  NSURL *source = msg.frameInfo.request.URL;
+  if (msg.webView != self.web || !msg.frameInfo.isMainFrame || ![source.scheme isEqual:@"fishpet"] ||
+      ![source.host isEqual:@"avatar"] || ![source.path isEqual:@"/desktop/pet.html"] ||
       ![msg.body isKindOfClass:NSDictionary.class])
     return;
   NSDictionary *m = msg.body;
@@ -477,7 +558,29 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
     return;
   }
 #ifdef FISH_STANDALONE
+  if ([kind isEqual:@"appAction"]) return; // native menu actions never come from page content
+  if ([kind isEqual:@"petMenu"]) {
+    if ([m[@"generation"] isEqual:self.generation]) [self showPetMenu];
+    return;
+  }
+  if ([kind isEqual:@"openCenter"]) {
+    if (self.appWindow && self.panel.visible && [m[@"generation"] isEqual:self.generation]) {
+      emit(@{@"kind":@"appAction", @"action":@"center", @"generation":self.generation});
+    }
+    return;
+  }
+  if ([kind isEqual:@"view"] && [m[@"view"] isKindOfClass:NSDictionary.class])
+    self.lastView = m[@"view"];
   if ([kind isEqual:@"record"] || [kind isEqual:@"stopRecord"] || [kind isEqual:@"send"]) return;
+  if ([kind isEqual:@"desktopMessage"]) {
+    if (!self.panel.visible || ![m[@"generation"] isEqual:self.generation] ||
+        ![m[@"text"] isKindOfClass:NSString.class] || [m[@"text"] length] > 8000 ||
+        ![m[@"request_id"] isKindOfClass:NSString.class] || [m[@"request_id"] length] != 32) return;
+    emit(@{@"kind":kind, @"generation":self.generation, @"text":m[@"text"],
+           @"request_id":m[@"request_id"], @"reply_message_id":m[@"reply_message_id"] ?: NSNull.null,
+           @"topic_grant":[m[@"topic_grant"] isKindOfClass:NSString.class] && [m[@"topic_grant"] length] <= 75 ? m[@"topic_grant"] : NSNull.null});
+    return;
+  }
 #endif
   if ([kind isEqual:@"record"]) {
     [self startRecording:m];
@@ -495,9 +598,14 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
     return;
   }
   if ([kind isEqual:@"focus"]) {
+    if (!self.panel.visible) return;
     [self.panel makeKeyAndOrderFront:nil];
     [self.panel makeFirstResponder:self.web];
     [self.web evaluateJavaScript:@"document.getElementById('words').focus()" completionHandler:nil];
+    return;
+  }
+  if ([kind isEqual:@"defocus"]) {
+    if (self.panel.isKeyWindow) [self.panel resignKeyWindow];
     return;
   }
   if ([kind isEqual:@"close"]) {

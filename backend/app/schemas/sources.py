@@ -36,3 +36,4 @@ class Turn:
     current: HistoryLine
     history: tuple[HistoryLine, ...]
     materials: tuple[Material, ...] = ()
+    topic_evidence: tuple[tuple[int, str], ...] = ()

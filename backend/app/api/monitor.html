@@ -55,6 +55,13 @@ time,.meta {font-size:12px;color:var(--muted);}
 "use strict";
 
 const el = id => document.getElementById(id);
+const macChat = document.body.dataset.macSection === "chat";
+const macScopes = {desktop:"本机桌宠",owner:"本人 QQ 私聊",visitor:"其他 QQ 私聊",group:"QQ 群聊",simulator:"模拟渠道"};
+if(macChat){
+ for(const [key,label] of Object.entries(macScopes)){
+  if(key!=="simulator")el("channel").add(new Option(label,key));
+ }
+}
 readConsoleHealth().then(info => {
   if (info.build && info.schema_revision) {
     el("runtime").textContent = "服务构建 " + info.build.slice(0, 12) + " · 数据库 " + info.schema_revision;
@@ -70,14 +77,19 @@ const states = {
 };
 const reasons = {
   direct_message: "收到私聊", mentioned: "群内被提及", reply_to_companion: "成员引用小肥鱼",
-  group_observed: "记录群内发言", self_echo: "机器人自身事件", proactive: "主动陪伴", local_task: "本机任务"
+  group_observed: "记录群内发言", self_echo: "机器人自身事件", proactive: "主动陪伴", local_task: "本机任务", desktop_chat: "桌宠对话"
 };
 const requestedRoom = Number(new URLSearchParams(location.search).get("conversation"));
 const startingCursor = Number.isSafeInteger(requestedRoom) && requestedRoom > 0 ? requestedRoom - 1 : 0;
 const pageSize = 40;
 const time = value => new Date(value).toLocaleTimeString("zh-CN");
 
-let room = null, runId = null, pageOffset = null;
+const selectedRun = macChat ? Number(new URLSearchParams(location.search).get("run")) : null;
+if(macChat){
+ const initial = new URLSearchParams(location.search).get("channel");
+ if(Object.hasOwn(macScopes,initial))el("channel").value=initial;
+}
+let room = null, runId = Number.isSafeInteger(selectedRun) && selectedRun > 0 ? selectedRun : null, pageOffset = null;
 let roomCursor = startingCursor, roomBack = startingCursor ? [0] : [];
 let revision = 0, timer = null;
 let privateHeaders = null, privateTimer = null, privateEpoch = 0, canManage = false;
@@ -86,6 +98,10 @@ function managementAccess(allowed) {
   canManage = allowed;
   el("privateKeyLabel").hidden = allowed;
   el("privateKey").disabled = allowed;
+  if(macChat && !allowed){
+    el("privatePanel").hidden = true;
+    for(const opt of [...el("channel").options])if(["owner","visitor","group","desktop"].includes(opt.value))opt.remove();
+  }
 }
 async function readAccess() {
   const result = await browserFetch("/v1/browser/session", {cache:"no-store", credentials:"same-origin"});
@@ -120,7 +136,8 @@ function selectRoom(nextRoom) {
 
 function showRooms(rooms) {
   const buttons = rooms.map(r => {
-    const button = node("button", (r.channel === "qq" ? "QQ " : "") + (r.kind === "group" ? "群聊" : "私聊") + " · " + r.conversation_key, "room");
+    const category = macScopes[r.scope] || ((r.channel === "qq" ? "QQ " : "") + (r.kind === "group" ? "群聊" : "私聊"));
+    const button = node("button", category + " · " + r.conversation_key, "room");
     button.setAttribute("aria-pressed", r.id === room.id);
     button.onclick = () => selectRoom(r);
     return button;
@@ -179,9 +196,12 @@ function showDetail(run, task) {
   if (run.error) fields.push(["错误", run.error]);
   if (run.delivery) {
     const d = run.delivery;
-    fields.push(["渠道", d.mode === "proactive" ? "QQ 主动私聊 · 会话 #" + d.conversation_id : "QQ 官方机器人"]);
+    const target = d.target === "pet" ? "本机桌宠" : "QQ 主动私聊 · 会话 #" + d.conversation_id;
+    fields.push(["渠道", d.mode === "proactive" ? target : "QQ 官方机器人"]);
     if (d.attempts != null) fields.push(["发送尝试", d.attempts]);
-    if (d.result) fields.push(["主动投递结果", {accepted:"腾讯已接受",rejected:"腾讯已拒绝",unknown:"结果待核实"}[d.result] || d.result]);
+    if (d.result) fields.push(["主动投递结果", {accepted:"腾讯已接受",captioned:"桌宠已显示字幕",rejected:"腾讯已拒绝",unknown:"结果待核实",in_progress:"正在确认投递",not_sent:"未投递"}[d.result] || d.result]);
+    if (d.interaction_status) fields.push(["交互状态", {waiting:"等待本人回复",answered:"已关联本人回复",expired:"等待已超时",closed:"已结束等待",cancelled:"已取消",not_started:"未开启等待",legacy_unverified:"历史标记为已回复，缺少关联消息"}[d.interaction_status]]);
+    if (d.reply_message_id) fields.push(["关联回复", "消息 #" + d.reply_message_id]);
     fields.push(["回复正文", d.body ?? "原文已隐藏"]);
     if (d.trigger_id) fields.push(["QQ 入站消息 ID", d.trigger_id]);
     if (d.http_status) fields.push(["QQ HTTP 状态", d.http_status]);
@@ -204,13 +224,20 @@ function showTimeline(rows, offset, last) {
   el("next").onclick = () => { pageOffset = offset + pageSize >= last ? null : offset + pageSize; runId = null; refresh(); };
 }
 
+async function listRooms(filter) {
+  if(!macChat||!canManage)return query("conversations?limit=30&after=" + roomCursor + (filter ? "&channel=" + filter : ""));
+  const result=await browserFetch("/v1/mac/rooms?limit=30&after="+roomCursor+"&scope="+encodeURIComponent(filter),{cache:"no-store"});
+  if(!result.ok)throw Object.assign(new Error("会话读取失败，请重新打开控制中心。"),{status:result.status});
+  return result.json();
+}
+
 async function refresh() {
   clearTimeout(timer);
   const stamp = ++revision;
   try {
     const filter = el("channel").value;
     const [rooms, connection] = await Promise.all([
-      query("conversations?limit=30&after=" + roomCursor + (filter ? "&channel=" + filter : "")),
+      listRooms(filter),
       query("channels/qq")
     ]);
     if (stamp !== revision) return;
@@ -218,7 +245,7 @@ async function refresh() {
     el("qqState").title = connection.error || "";
     el("login").hidden = true;
     el("logout").hidden = false;
-    el("privatePanel").hidden = false;
+    el("privatePanel").hidden = macChat && !canManage;
     el("panel").hidden = false;
     const companion=await query("companion-status");
     if (stamp !== revision) return;
@@ -241,7 +268,10 @@ async function refresh() {
     if (runId) {
       const [run,task] = await Promise.all([query("runs/"+runId),query("runtime/tasks/"+runId).catch(e=>{if(e.status===404)return null;throw e})]);
       if (stamp !== revision) return;
-      showDetail(run, task);
+      if(macChat && run.conversation_id!==room?.id &&
+         !(run.delivery?.mode==="proactive" && run.delivery?.conversation_id===room?.id)){
+        runId=null;el("detail").hidden=true;
+      }else showDetail(run,task);
     } else {
       el("detail").hidden = true;
     }
@@ -271,8 +301,8 @@ function showLogin(message) {
   for (const id of ["title", "kind", "rooms", "timeline", "fields", "fresh", "error", "qqState"]) el(id).replaceChildren();
   for (const id of ["detail", "panel", "logout", "privatePanel"]) el(id).hidden = true;
   el("login").hidden = false;
-  el("error").textContent = message;
-  el("key").focus();
+  el("error").textContent = macChat ? "会话已过期，请关闭后重新打开控制中心。" : message;
+  if(!macChat)el("key").focus();
 }
 
 function lockPrivate(reload) {
@@ -330,8 +360,14 @@ el("privateLogin").onsubmit = async event => {
 };
 el("privateLock").onclick = () => lockPrivate(true);
 window.addEventListener("pagehide", () => lockPrivate(false));
+// Invalidate even an in-flight reveal. A background WebView can stay visible
+// while a different app has focus, without a visibilitychange notification.
+if(macChat)window.addEventListener("blur", () => lockPrivate(!document.hidden));
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) lockPrivate(false);
+  if (document.hidden) {
+    lockPrivate(false);
+    if(macChat){++revision;clearTimeout(timer);}
+  }
   else if (!el("panel").hidden) refresh();
 });
 
@@ -397,8 +433,8 @@ async function enterConsole() {
   await refresh();
   if (message && !el("login").hidden) el("error").textContent = message;
 }
-if (location.protocol === "file:") location.replace("http://127.0.0.1:18764/admin?channel=qq");
-else {
+if (location.protocol === "file:") location.replace("http://127.0.0.1:18801/admin?channel=qq");
+else if(!macChat) {
   window.addEventListener("hashchange", enterConsole);
   enterConsole();
 }

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fish-companion-backend"
-version = "1.1.2"
+version = "1.2.0"
 description = "小肥鱼陪伴聊天后端"
 requires-python = ">=3.11"
 dependencies = [
@@ -22,10 +22,14 @@ dependencies = [
 [project.optional-dependencies]
 test = ["pytest>=8,<10"]
 
+[tool.fish.macos]
+build-number = 13011
+
 [tool.setuptools.packages.find]
-include = ["app*"]
+include = ["app*", "macapp*"]
 
 [tool.setuptools.package-data]
+"macapp" = ["*.mjs"]
 "app.api" = ["*.html", "*.js", "*.css"]
 
 [tool.pytest.ini_options]

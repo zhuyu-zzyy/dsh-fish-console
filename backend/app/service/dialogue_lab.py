@@ -7,6 +7,7 @@ from time import monotonic
 from uuid import uuid4
 from datetime import timedelta
 
+from app.utils import model_egress as egress
 from app.context_engine import builder
 from app.crud import emotion_console as console, emotions, runtime
 from app.emotion_engine import engine
@@ -154,7 +155,14 @@ class DialogueLab:
                     raise ValueError('请指定要展示的对比心情')
                 run = self.pet.begin_dialogue(owner, request.pet_lease)
                 cleanup.callback(self.pet.end_dialogue, owner, request.pet_lease, run, None)
-            decision = classify(request.text, remote=remote)
+            def check_lab():
+                self.entry(owner, key)
+                if not request.consent or entry.turns != request.turn:
+                    raise PermissionError("实验授权已失效")
+            def advise(messages, *args):
+                with egress.authorized("synthetic_advice", messages, check_lab):
+                    return remote(messages, *args)
+            decision = classify(request.text, remote=advise if remote else None)
             at = START + timedelta(seconds=30 * (entry.turns + 1))
             current = self.line(len(entry.history)+1, "user", request.text)
             turn = Turn(RoomKind.DIRECT, current, tuple(entry.history))
@@ -171,7 +179,8 @@ class DialogueLab:
                           "hint_tokens_upper": bundle.trace.get("emotion_tokens_upper", 0),
                           "input_tokens_upper": bundle.trace["estimated_tokens"], "usage": {}, "calls": 1}
                 try:
-                    answer = self.model.infer(bundle.messages, [], 720, Deadline(30), streaming=False)
+                    with egress.authorized("synthetic_dialogue", bundle.messages, check_lab):
+                        answer = self.model.infer(bundle.messages, [], 720, Deadline(30), streaming=False)
                     if answer.calls or not answer.text:
                         raise ModelFailure("invalid_lab_reply")
                     result.update(reply=answer.text, usage=answer.usage or {}, model=answer.model)

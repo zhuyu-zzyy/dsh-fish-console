@@ -128,3 +128,27 @@ tmp/
 *.zip
 *.7z
 *.dmg
+
+# macOS 构建、安装包和验收目录在工作区外。
+*.app/
+*.dSYM/
+*.pkg
+*.icns
+*.iconset/
+*.xcarchive/
+*.xcresult/
+*.whl
+*.tar.*
+*.fishdb
+*.dump
+*.sql.gz
+.build/
+DerivedData/
+macos-acceptance/
+companion-acceptance/
+.runtime/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.pyc
