@@ -122,7 +122,9 @@ async function run() {
     assert(await by('#macQuiet').isChecked());
     for(const step of [2,3,1])await click('[data-step="'+step+'"]');
     await by('#macScale').fill('54');
-    await by('#macScene').selectOption('swing');
+    const sceneLabels = ['自动','聊天立姿','躺床睡觉'];
+    assert.deepEqual(await by('#macScene option').allTextContents(),sceneLabels);
+    await by('#macScene').selectOption('sleep');
     await response('#macAppearance button','/v1/settings/desktop');
     await click('#macStepNext');
     await by('#macURL').fill('http://fixture.invalid/v1');
@@ -165,7 +167,8 @@ async function run() {
     check('skip configuration, insecure URL rejected, cancelled edit, QQ contention refused');
     await view('pet');
     assert.equal(await value('#petScale'),'54');
-    assert.equal(await value('#petScene'),'swing');
+    assert.deepEqual(await by('#petScene option').allTextContents(),sceneLabels);
+    assert.equal(await value('#petScene'),'sleep');
     await by('#petScale').fill('50');
     await by('#petScene').selectOption('auto');
     await response('#petForm button.primary','/v1/settings/desktop');
@@ -182,7 +185,10 @@ async function run() {
     await response('#importPet','/v1/settings/desktop/import','POST');
     await wait('#notice','已导入');
     assert(await by('#importPet').isDisabled());
-    assert.equal(await value('#petSwing'),'82');
+    assert.equal(await by('#petSwing,#petEat').count(),0);
+    assert.equal(await value('#petScale'),'50');
+    assert.equal(await value('#petScene'),'auto');
+    assert(await by('#petAuto').isChecked());
     check('desktop appearance persistence, pet commands, speech interruption and one-time preference import');
     await view('active');
     assert.equal(await value('#coStart'),'10:00');
@@ -357,6 +363,7 @@ async function run() {
       await response('#'+id,'/v1/settings/emotions/preview-pet/window/'+name,'POST');
     }
     await response('#petRefresh','/v1/settings/emotions/preview-pet','GET');
+    assert.deepEqual(await by('#petScene option').allTextContents(),sceneLabels);
     await by('#petScene').selectOption('sleep');
     await response('#petSave','/v1/settings/emotions/preview-pet/appearance');
     await wait('#petStatus','已更新');

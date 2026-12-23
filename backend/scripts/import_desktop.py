@@ -20,11 +20,7 @@ def selected(path):
 
 def preferences(path, placement=None):
     raw = json.loads(selected(path))
-    edit = {
-        "auto_open": raw["desktopByDefault"],
-        "swing": raw["rotation"]["swing"],
-        "eat_rice": raw["rotation"]["eat_rice"],
-    }
+    edit = {"auto_open": raw["desktopByDefault"]}
     if placement:
         defaults = plistlib.loads(selected(placement))
         if "DSHFishPetScale" in defaults:

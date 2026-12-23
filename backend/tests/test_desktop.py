@@ -201,7 +201,7 @@ def test_appearance_is_restricted_and_settings_persist(database, tmp_path):
     with TestClient(create_app(settings, start_worker=False)) as api:
         state = api.get(path, headers=admin).json()
         assert (
-            state["options"]["swing"] == 15
+            set(state["options"]).isdisjoint({"swing", "eat_rice", "rotation"})
             and state["options"]["auto_open"]
             and not state["window"]["opened"]
         )

@@ -13,7 +13,7 @@ PRIVATE = OUT
 JS = r"""
 const baselineReceive=window.fishReceive;
 async function portraitWidth() {
-  player.setReduced(true); // Compare the reference poses, including the midpoint of the swing.
+  player.setReduced(true); // Compare the reference poses.
   try {
     await new Promise(requestAnimationFrame);
     return await new Promise(resolve => requestAnimationFrame(() => {
@@ -142,7 +142,6 @@ async def main():
                     "bind",
                     generation=1,
                     voice=False,
-                    rotation={"swing": 84, "eat_rice": 36},
                     preferences={
                         "scale": 68 if restart else 100,
                         "scene": "main",
@@ -166,7 +165,7 @@ async def main():
                     break
                 assert (await qa("night"))["chatHidden"]
                 portraits = {}
-                for scene in ["main", "swing", "eat_rice", "sleep"]:
+                for scene in ["main", "sleep"]:
                     v = await qa("scene", value=scene, measurePortrait=scene != "sleep")
                     assert v["scene"] == scene
                     if scene != "sleep":

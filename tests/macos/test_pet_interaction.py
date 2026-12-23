@@ -27,6 +27,15 @@ MENU = r"""
          @"nonactivating":@((self.panel.styleMask & NSWindowStyleMaskNonactivatingPanel) != 0),
          @"fullScreenAuxiliary":@((self.panel.collectionBehavior & NSWindowCollectionBehaviorFullScreenAuxiliary) != 0),
          @"allSpaces":@((self.panel.collectionBehavior & NSWindowCollectionBehaviorCanJoinAllSpaces) != 0)});
+  {
+    NSMenu *child = scenes;
+    NSTimer *stop = [NSTimer timerWithTimeInterval:.28 repeats:NO block:^(NSTimer *t){
+      [child cancelTracking];
+    }];
+    [[NSRunLoop mainRunLoop] addTimer:stop forMode:NSRunLoopCommonModes];
+    [child popUpMenuPositioningItem:nil atLocation:NSEvent.mouseLocation inView:nil];
+    emit(@{@"kind":@"qaScenePopup", @"count":@(child.numberOfItems)});
+  }
   [menu performActionForItemAtIndex:1];
 """
 DRIVER = r"""
@@ -113,8 +122,7 @@ async def check(tmp, restored=False):
     try:
         await read("ready")
         await send("bind",name="小肥鱼",chatEnabled=True,chatIdentity=["qa"],offline=False,desktopByDefault=True,
-                   voice=False,preferences=dict(scale=50,scene="main",voice=False,reduced=False,expression="auto"),
-                   rotation={"swing":84,"eat_rice":36})
+                   voice=False,preferences=dict(scale=50,scene="main",voice=False,reduced=False,expression="auto"))
         if restored:
             docked = await frame()
             assert docked["docked"] and docked["w"]==32, docked
@@ -126,13 +134,17 @@ async def check(tmp, restored=False):
         initial = await frame()
         assert initial["visible"] and initial["w"]==126 and initial["h"]==176,initial
         await qa("menu")
+        if not any(e["kind"]=="appAction" for e in events):
+            await read("appAction")
         await qa("state")
         menu=next(e for e in events if e["kind"]=="qaMenu")
+        assert [e["count"] for e in events if e["kind"]=="qaScenePopup"] == [3]
         assert all(menu[k] for k in ("nonactivating","fullScreenAuxiliary","allSpaces"))
         expected={"chat","center","settings","mute","dnd","active","memory","role","hide","close","quit",
-                  "scene:swing","scene:auto","scene:main","scene:sleep","scene:eat_rice",
+                  "scene:auto","scene:main","scene:sleep",
                   "scale:25","scale:50","scale:75","scale:100"}
         assert expected==set(menu["items"]),menu
+        assert [menu["items"]["scene:"+key] for key in ("auto","main","sleep")]==["自动","聊天立姿","躺床睡觉"]
         assert [e["action"] for e in events if e["kind"]=="appAction"]==["center"]
         assert (await qa("tap"))["chat"]
         composing=await qa("composing")
@@ -151,7 +163,7 @@ async def check(tmp, restored=False):
         await qa("drag",dx=50000,dy=0)
         docked = await frame()
         assert docked["docked"] and docked["w"]==32, docked
-        return dict(initial=initial,menu=menu,ime_precommit=0,ime_committed=1,escape=True,moved=moved,docked=docked)
+        return dict(initial=initial,menu=menu,popup=True,ime_precommit=0,ime_committed=1,escape=True,moved=moved,docked=docked)
     finally:
         proc.stdin.close()
         try:

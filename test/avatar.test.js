@@ -177,11 +177,10 @@ test('场景表情可播放三个立姿动作，拒绝小幅转头以及不兼�
   }
   assert.equal(player.expression('happy'), false);
   assert.equal(player.expression('unknown'), false);
-  player.select('swing');
-  assert.equal(player.expression('action:blink'), false);
-  assert.equal(player.scene(time), 'swing', '不支持的选项不得切走当前场景');
-  assert.equal(player.expression('happy'), true);
   player.select('sleep');
+  assert.equal(player.expression('action:blink'), false);
+  assert.equal(player.scene(time), 'sleep', '不支持的选项不得切走当前场景');
+  assert.equal(player.select('swing'), false);
   assert.equal(player.expression('happy'), false);
   assert.equal(player.expression('closed'), true);
   controller.listen(true);
@@ -191,7 +190,7 @@ test('场景表情可播放三个立姿动作，拒绝小幅转头以及不兼�
   assert.equal(player.expression('action:blink'), true);
 });
 
-test('随机立姿定时播放不同的完整动作，不重置场景轮换，忙碌暂停且手动选择可退出', async () => {
+test('随机立姿定时播放不同的完整动作，不触发场景切换，忙碌暂停且手动选择可退出', async () => {
   let time = 0, draws = 0;
   const samples = [0.99, 0, 0.99, 0, 0.4, 0, 0, 0];
   const controller = createController({ now: () => time, publish() {}, speak() {}, cancel() {} });
@@ -211,7 +210,7 @@ test('随机立姿定时播放不同的完整动作，不重置场景轮换，�
     assert.equal(draws, (index + 1) * 2, '每次动作完整播放，间隔内不得重抽');
   }
   time = 24000;
-  assert.equal(player.scene(time), 'swing', '随机动作不得把自动场景轮换一直推迟');
+  assert.equal(player.scene(time), 'main', '随机动作不得在日间切换场景');
   controller.listen(true);
   time = 30000;
   assert.equal(player.scene(time), 'main');

@@ -11,7 +11,7 @@
 | `lib/avatar/desktop/` | AppKit 桌宠及双向输入 |
 | `packaging/macos/`、`tests/macos/` | 构建、许可及隔离回归 |
 
-[运行架构](docs/macos-app/architecture.md) · [控制中心](docs/macos-app/control-center.md) · [桌宠交互](docs/macos-app/pet-interaction.md)
+[运行架构](docs/macos-app/architecture.md) · [控制中心](docs/macos-app/control-center.md) · [桌宠交互](docs/macos-app/pet-interaction.md) · [桌宠双场景变更与 Windows 复测](docs/desktop-scene-removal.md)
 
 ## 本地开发
 

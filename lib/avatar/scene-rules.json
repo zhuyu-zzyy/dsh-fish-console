@@ -1,0 +1,5 @@
+[
+  {"id": "auto", "label": "自动"},
+  {"id": "main", "label": "聊天立姿", "model": "model/fish"},
+  {"id": "sleep", "label": "躺床睡觉", "model": "scenes/sleep/sleep", "expression": "closed", "still": 0}
+]

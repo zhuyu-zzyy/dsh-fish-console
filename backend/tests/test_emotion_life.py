@@ -264,9 +264,9 @@ def test_night_energy_cannot_change_tool_results_or_permitted_tools(database):
 def test_repeated_hint_requires_hold_dwell_and_finishes_before_timeline_end():
     from app.service.life_lab import scene_changes
     hints=[dict(minute=m,scene=s,phase="day") for m,s in
-           [(0,"swing"),(.03,"main"),(1,"eat_rice"),(1.2,"sleep"),(1.3,"swing"),(5,"main")]]
+           [(0,"sleep"),(.03,"main"),(1,"sleep"),(1.2,"main"),(1.3,"main"),(5,"sleep")]]
     result=scene_changes(hints,5)
-    assert [(r["second"],r["scene"]) for r in result]==[(64.18,"eat_rice"),(94.36,"swing")]
+    assert [(r["second"],r["scene"]) for r in result]==[(64.18,"sleep"),(94.36,"main")]
 
 
 def test_recovery_rest_is_positive_bounded_and_no_extra_signal():

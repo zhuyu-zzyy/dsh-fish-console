@@ -53,15 +53,6 @@ body {
 #pet:has(#compose:not([hidden])) #avatar {
   height: calc(var(--pet-height) * .67 * var(--art-scale, 1) * var(--frame-room));
 }
-/* Match the standing portrait at the middle of the swing and at the rice bowl. */
-#avatar[data-fish-scene="swing"] {
-  --portrait-zoom: 1.18;
-  --portrait-lift: -.018;
-}
-#avatar[data-fish-scene="eat_rice"] {
-  --portrait-zoom: .94;
-  --portrait-lift: .026;
-}
 #avatar,
 #drag,
 #edgePeek {
@@ -239,13 +230,6 @@ button:disabled {
 .scene-setting option:disabled {
   color: GrayText;
 }
-#rotationSettings {
-  margin: 6px 0;
-}
-#rotationSettings summary { cursor: pointer; }
-#rotationForm input { width: 72px; font: inherit; color: inherit; }
-#rotationForm p { margin: 5px 0; font-size: 11px; color: #59657e; }
-#rotationStatus { display: block; margin-top: 3px; overflow-wrap: anywhere; }
 #pet #avatar[data-fish-scene="sleep"] {
   --frame-room: 1;
   width: calc(var(--pet-width) * .94 * var(--art-scale, 1));
@@ -293,7 +277,7 @@ button:disabled {
   }
   button:hover, button:focus-visible, #desktopTopic, #configureChat { background: #384563; }
   #words { background: #161d30; }
-  #state, #chatTarget, #rotationForm p, #sharedTopicLabel { color: #c1cce6; }
+  #state, #chatTarget, #sharedTopicLabel { color: #c1cce6; }
   #voice[aria-pressed='true'], #linkQuestion, #newTopic, #send, #configureChat { color: #aec7ff; }
   #quickReplies button, .settings-bar { border-color: #52627f; }
 }

@@ -30,16 +30,6 @@
         <label class="default-mode"><input id="defaultMode" type="checkbox" disabled />启动小肥鱼时自动打开桌宠</label>
         <label class="scene-setting">待机场景 <select id="scene"></select></label>
         <label class="scene-setting">场景表情 <select id="expression"></select></label>
-        <details id="rotationSettings">
-          <summary>自动轮换时间</summary>
-          <form id="rotationForm">
-            <label class="scene-setting" for="swingSeconds">荡秋千 <span><input id="swingSeconds" type="number" min="5" max="3600" step="1" required value="84" /> 秒</span></label>
-            <label class="scene-setting" for="eatSeconds">吃白米饭 <span><input id="eatSeconds" type="number" min="5" max="3600" step="1" required value="36" /> 秒</span></label>
-            <p>每项 5–3600 秒，修改后点“完成”保存，自动模式下生效。夜间空闲两分钟后进入睡觉。</p>
-            <button id="saveRotation" type="submit" disabled>保存轮换时间</button>
-            <output id="rotationStatus" role="status"></output>
-          </form>
-        </details>
         <div class="settings-bar"><button id="resetScale" type="button">恢复 100%</button><button id="done" type="button">完成</button></div>
       </section>
       <section id="bubble" aria-live="polite" hidden>

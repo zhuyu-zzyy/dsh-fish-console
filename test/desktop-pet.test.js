@@ -121,7 +121,7 @@ test('桌宠录音转换为 DSH 接收的本地 PCM WAV，拒绝错误格式', (
   assert.throws(() => canonicalRecording(input.toString('base64')));
 });
 const wait = () => new Promise(setImmediate);
-test('桌宠和聊天同步轮换设置，旧窗口和失败保存不能修改已生效的时长', async () => {
+test('旧宿主轮换设置及其迟到操作不会重新启用或写回', async () => {
   const cleanup = [], updates = [], status = [];
   let saved, fail = false;
   const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stdin: new PassThrough(), kill() {} });
@@ -135,26 +135,16 @@ test('桌宠和聊天同步轮换设置，旧窗口和失败保存不能修改�
     pet.observe(value => status.push(value));
     await pet.open('A');
     const generation = pet.status().generation;
-    assert.deepEqual(updates.find(m => m.kind === 'bind').rotation, { swing: 40, eat_rice: 30 });
+    assert.equal(updates.find(m => m.kind === 'bind').rotation, undefined);
     const change = (id, value, epoch = generation) => child.stdout.write(JSON.stringify({ kind: 'setRotation', id, generation: epoch, value }) + '\n');
     change('stale', { swing: 5, eat_rice: 5 }, generation - 1);
     change('valid', { swing: 90, eat_rice: 60 });
     await wait();
-    assert.deepEqual(saved, { swing: 90, eat_rice: 60 });
-    assert.deepEqual(status.at(-1).rotation, saved);
-    assert.equal(updates.some(m => m.id === 'stale'), false);
-    assert.equal(updates.at(-1).kind, 'rotationSaved');
-    assert.equal(updates.at(-1).id, 'valid');
-    pet.setRotation({ swing: 120, eat_rice: 45 });
-    assert.deepEqual(updates.at(-1), { kind: 'rotation', generation, value: { swing: 120, eat_rice: 45 } });
-    fail = true;
-    change('failed', { swing: 15, eat_rice: 15 });
-    await wait();
-    assert.equal(updates.at(-1).error, '保存失败');
-    assert.deepEqual(pet.status().rotation, { swing: 120, eat_rice: 45 });
-    const copy = pet.status().rotation;
-    copy.swing = 999;
-    assert.equal(pet.status().rotation.swing, 120);
+    assert.equal(saved, undefined);
+    assert.equal(pet.setRotation, undefined);
+    assert.equal(pet.status().rotation, undefined);
+    assert.ok(status.every(item => !('rotation' in item)));
+    assert.ok(!updates.some(m => ['rotationSaved','rotation'].includes(m.kind)));
   } finally { cleanup.forEach(dispose => dispose()); }
 });
 
@@ -190,7 +180,7 @@ test('收回等待当前窗口的保存确认，重复请求合并，失败或�
     assert.equal(killed, false);
     input({ kind: 'setRotation', id: 'save', value: { swing: 160, eat_rice: 20 } });
     input({ kind: 'closeReady', id: second });
-    assert.deepEqual(saved, { swing: 160, eat_rice: 20 });
+    assert.equal(saved, undefined);
     assert.equal((await retry).sessionId, null);
     assert.equal(killed, true);
   } finally { cleanup.forEach(dispose => dispose()); }

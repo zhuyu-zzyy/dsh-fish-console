@@ -143,7 +143,7 @@ def verified_dump(p, path, work, *, origin="managed"):
 
 def portable(p, opts, op, path):
     from app.core.db import connect
-    from app.schemas.desktop import Appearance, AppearanceEdit
+    from app.schemas.desktop import Appearance, AppearanceEdit, stored_appearance
     from app.stores.pet_window import PetWindow
     from app.service.desktop import Desktop
     engine, sessions = connect(sqlalchemy_url(opts))
@@ -157,10 +157,11 @@ def portable(p, opts, op, path):
             atomic(target, {"format":FORMAT,"appearance":options})
             return {"file":target.name, "message":"已导出外观偏好。授权、音量、身份和凭证未导出。"}
         data = read_private(safe_input(path,".fishconfig"))
-        if (not isinstance(data,dict) or set(data)!={"format","appearance"} or data["format"]!=FORMAT
-                or not isinstance(data["appearance"],dict) or set(data["appearance"])-fields):
+        incoming = stored_appearance(data.get("appearance")) if isinstance(data, dict) else None
+        if (not isinstance(incoming, dict) or set(data) != {"format", "appearance"}
+                or data["format"] != FORMAT or set(incoming) - fields):
             raise RecoveryError("导入文件只能包含已支持的桌宠外观，不能更改权限、声音或连接")
-        merged = Appearance.model_validate({**options, **data["appearance"], "voice":current["options"]["voice"]})
+        merged = Appearance.model_validate({**options, **incoming, "voice": current["options"]["voice"]})
         desk.save(AppearanceEdit(revision=current["revision"],appearance=merged))
         atomic(p.config/"auto-open.json", {"auto_open":merged.auto_open})
         return {"message":"已导入桌宠外观，保留当前声音和授权。"}

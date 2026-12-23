@@ -67,13 +67,7 @@ def inclination(phase, snapshot):
         return None
     if phase == "night":
         return "sleep"
-    if phase == "midday":
-        return "eat_rice"
-    if phase == "morning" or snapshot.mood == "subdued":
-        return "main"
-    if phase == "evening":
-        return "swing" if snapshot.energy >= 45 else "main"
-    return "swing" if snapshot.energy >= 76 or snapshot.mood == "cheerful" else "main"
+    return "main"
 
 
 def presentation(anchor, snapshot, schedule):

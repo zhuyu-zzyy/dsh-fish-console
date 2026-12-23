@@ -49,7 +49,7 @@
 <label>连续事件<select id="petStimulus"></select></label><button id="petEvent">施加一次事件</button>
 <label>推进分钟<input id="petMinutes" type="number" min="0" max="1440" value="10"></label><div class="actions"><button id="petAdvance">推进时间</button><button id="petReset">回到自然状态</button></div>
 <button class="primary" id="petStop">停止预览并恢复</button><ol id="petTimeline" class="timeline"></ol></section>
-<section><h3>窗口与资源</h3><label>场景<select id="petScene"><option value="auto">自动轮换</option><option value="main">聊天立姿</option><option value="swing">荡秋千</option><option value="eat_rice">吃白米饭</option><option value="sleep">躺床睡觉</option></select></label>
+<section><h3>窗口与资源</h3><label>场景<select id="petScene"><option value="auto">自动</option><option value="main">聊天立姿</option><option value="sleep">躺床睡觉</option></select></label>
 <label><input type="checkbox" id="petReduced"> 减弱动态效果</label><label><input type="checkbox" id="petVoice"> 允许预览桌宠本机朗读</label><button id="petSave">应用到预览窗口</button>
 <label><input type="checkbox" id="petFollow"> 允许当前陪伴主会话驱动表情</label><button id="petGrant">保存会话授权</button>
 <details id="petAssets"><summary>查看模型参数、表情和动作</summary><div id="petResourceList"></div></details><details id="petFrame"><summary>预览窗口当前采用的参数</summary><p id="petLiveValues">等待窗口首帧。</p></details></section></div><p id="petStatus" role="status"></p></section><section id="eventPanel"><p>这里使用合成事件和模拟时间。实验结果只在当前页面展示。</p>

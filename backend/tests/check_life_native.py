@@ -25,8 +25,8 @@ def main():
         studio.appearance("auto")
         studio.request("/window/open","POST")
         until(studio.window,lambda w:w.get("connected") and w.get("geometry",{}).get("docked") is False,40)
-        for minute,phase,scene in ((0,"morning","main"),(180,"day","swing"),(330,"midday","eat_rice"),
-                    (480,"afternoon","swing"),(780,"evening","swing"),(990,"night","sleep")):
+        for minute,phase,scene in ((0,"morning","main"),(180,"day","main"),(330,"midday","main"),
+                    (480,"afternoon","main"),(780,"evening","main"),(990,"night","sleep")):
             started = monotonic()
             body = {"start":"2026-12-09T07:00:00+08:00","scenario":"idle","until_minute":minute}
             studio.action("life",experiment=body)
@@ -42,8 +42,8 @@ def main():
             evidence.append({"minute":minute,"phase":phase,"scene":scene,"energy":frame["energy"],
                              "speed":frame["speed"],"reaction":frame["reaction"],"voice":False,
                              "wait_seconds":round(monotonic()-started,2),"window":state["geometry"]["window"]})
-        studio.appearance("eat_rice")
-        assert studio.frame(scene="eat_rice")["expression"]["frame"]["life"]["phase"] == "night"
+        studio.appearance("main")
+        assert studio.frame(scene="main")["expression"]["frame"]["life"]["phase"] == "night"
         studio.appearance("auto",reduced=True)
         assert studio.frame(scene="main",reduced=True)["expression"]["frame"]["life"]["phase"] == "night"
         studio.action("stop")

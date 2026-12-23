@@ -430,7 +430,7 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
 #ifdef FISH_STANDALONE
     @"desktop/independent.js", @"desktop/local-chat.js", @"expression-engine.js",
 #endif
-    @"speech-text.js", @"cues.js", @"renderer.js", @"core.js", @"scenes.js", @"idle-rotation.js", @"purism.wasm"
+    @"speech-text.js", @"cues.js", @"renderer.js", @"core.js", @"scenes.js", @"scene-rules.json", @"scene-rules.js", @"purism.wasm"
   ]];
   NSDictionary *mime = @{
     @"html" : @"text/html; charset=utf-8",
@@ -442,13 +442,19 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
     @"json" : @"application/json"
   };
   BOOL model =
-      ([name hasPrefix:@"model/"] || [name hasPrefix:@"scenes/"]) &&
+      ([name hasPrefix:@"model/"] || [name hasPrefix:@"scenes/sleep/"] ||
+       [name isEqual:@"scenes/expressions/closed.exp3.json"]) &&
       ![name.pathComponents containsObject:@".."] && [@[ @"json", @"moc3", @"png" ] containsObject:name.pathExtension];
   NSString *path = [[self.root stringByAppendingPathComponent:name] stringByResolvingSymlinksInPath];
   NSData *bytes = nil;
   if ([url.host isEqual:@"avatar"] && [task.request.HTTPMethod isEqual:@"GET"] &&
       ([scripts containsObject:name] || model) && [path hasPrefix:[self.root stringByAppendingString:@"/"]])
     bytes = [NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:nil];
+#ifdef FISH_STANDALONE
+  if ([NSProcessInfo.processInfo.environment[@"FISH_QA"] isEqual:@"1"] &&
+      [NSProcessInfo.processInfo.environment[@"FISH_SCENE_TRACE"] isEqual:@"1"])
+    emit(@{@"kind":@"resource", @"path":name, @"bytes":@(bytes.length)});
+#endif
   NSHTTPURLResponse *response =
       [[NSHTTPURLResponse alloc] initWithURL:url
                                   statusCode:bytes ? 200 : 404
@@ -506,10 +512,12 @@ static NSRect fitFrame(NSRect frame, NSRect bounds) {
   [menu addItem:NSMenuItem.separatorItem];
   NSMenu *scenes = [[NSMenu alloc] initWithTitle:@"切换场景"];
   [menu addItemWithTitle:scenes.title action:nil keyEquivalent:@""].submenu = scenes;
-  for (NSArray *pair in @[@[@"auto",@"自动轮换"], @[@"main",@"聊天立姿"], @[@"swing",@"荡秋千"],
-                          @[@"eat_rice",@"吃白米饭"], @[@"sleep",@"躺床睡觉"]]) {
-    NSMenuItem *item = [self addTo:scenes title:pair[1] action:[@"scene:" stringByAppendingString:pair[0]]];
-    if ([pair[0] isEqual:self.lastView[@"mode"]]) item.state = NSControlStateValueOn;
+  NSData *data = [NSData dataWithContentsOfFile:[self.root stringByAppendingPathComponent:@"scene-rules.json"]];
+  NSArray *modes = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+  for (NSDictionary *mode in modes) {
+    NSString *identifier = mode[@"id"];
+    NSMenuItem *item = [self addTo:scenes title:mode[@"label"] action:[@"scene:" stringByAppendingString:identifier]];
+    if ([identifier isEqual:self.lastView[@"mode"]]) item.state = NSControlStateValueOn;
   }
   NSMenu *sizes = [[NSMenu alloc] initWithTitle:@"桌宠大小"];
   [menu addItemWithTitle:sizes.title action:nil keyEquivalent:@""].submenu = sizes;

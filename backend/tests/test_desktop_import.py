@@ -33,8 +33,6 @@ def test_preview_accepts_only_specified_legacy_fields(tmp_path):
     )
     assert importer.preferences(old, pos) == {
         "auto_open": True,
-        "swing": 80,
-        "eat_rice": 30,
         "scale": 65,
         "position": {"x": 1300.0, "y": -52.5, "docked": True},
     }

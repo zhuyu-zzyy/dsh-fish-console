@@ -370,7 +370,7 @@ test('控制台页签支持方向键与首尾跳转，保留草稿并将焦点�
   assert.equal(ui.button('保存控制台设置').props.disabled, false);
   key('ArrowLeft'); assert.equal(selected().props.id, 'fc-tab-proactive');
   key('ArrowLeft'); assert.equal(selected().props.id, 'fc-tab-desktop');
-  assert.match(ui.text(), /轮换时间单独保存/);
+  assert.match(ui.text(), /桌宠设置在下方直接生效/);
   key('Home'); assert.equal(selected().props.id, 'fc-tab-role');
   key('Tab'); assert.equal(prevented, 7, 'Tab 使用浏览器默认焦点移动');
   assert.equal(server.posts.length, 0, '切换页签不自动保存角色草稿');

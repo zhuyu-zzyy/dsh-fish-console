@@ -80,8 +80,8 @@ flowchart TD
 |---|---|
 | `backend/desktop/Info.plist`、`backend/scripts/{build_pet,desktop_pet}.py`、`lib/avatar/desktop/FishPet.m` | `PetWindow` 启动独立设备宿主，`build_pet.py` 以 `FISH_STANDALONE` 编译原生窗口，本机私有几何文件保存位置和大小。`DSHFishPet…` 是保留的字段名，独立编译分支选择 `PetGeometry`。原版的同名二进制 `lib/avatar/desktop/FishPet`、旧 `Info.plist` 和 `build.sh` 由旧宿主或测试使用，正式启动按源码重建。 |
 | `lib/avatar/desktop/{pet.html,pet.css,pet.js,independent.js,right-peek.png}` | 原版界面、右侧探头与独立事件桥。`window.fishIndependent` 装载独立桥、更新启动提示、隐藏旧聊天输入和录音入口。 |
-| `lib/avatar/{actions,controller,core,cues,idle-rotation,renderer,scenes,speech-text,voice}.js`、`purism.wasm`、`PURISM-LICENSE.txt` | 共用动作、表情、渲染、语音分段及口型。`pet.js` 给语音播放器注入 `requestAudio`，忽略传入的旧 HTTP 地址，实际走原生管道。设备宿主使用本机 `say`。 |
-| `lib/avatar/model/**`、`lib/avatar/scenes/**` | `.model3.json` 引用 `.moc3`、纹理、动作及表情。正式模型覆盖聊天立姿、荡秋千、吃白米饭、躺床睡觉，扩展名清单为 `.json`、`.moc3`、`.png`。 |
+| `lib/avatar/{actions,controller,core,cues,scene-rules,renderer,scenes,speech-text,voice}.js`、`purism.wasm`、`PURISM-LICENSE.txt` | 共用动作、表情、渲染、语音分段及口型。`pet.js` 给语音播放器注入 `requestAudio`，忽略传入的旧 HTTP 地址，实际走原生管道。设备宿主使用本机 `say`。 |
+| `lib/avatar/model/**`、`lib/avatar/scenes/**` | `.model3.json` 引用 `.moc3`、纹理、动作及表情。当前运行清单由 lib/avatar/scene-rules.json 定义，仅加载聊天立姿和躺床睡觉，扩展名清单为 `.json`、`.moc3`、`.png`。 |
 | `backend/integrations/memory/codec.mjs`、`lib/memory-backup/{encryption,format}.js`、`lib/memory/{grant-scope,companion-evidence,confirmation}.js` | 由 `stores/memory_codec.py` 本机调用。沿用加密、解密、格式与历史确认语义。口令通过标准输入传入短生命周期子进程。 |
 | `backend/integrations/companion/reminder.mjs`、`lib/proactive/reminders.js` | `stores/reminders.py` 在指定用户时区解析限定的中文回访表达式。排程、权限、等待和交付由独立数据库及调度器管理。 |
 | `backend/integrations/companion/screen.mjs`、`lib/screen-capture.js` | `stores/mac_screen.py` 调用原 Mac 截图工具，截取通过授权的主屏矩形。临时副本随目录清理，后端内存预览受有效期控制。 |

@@ -32,13 +32,13 @@ def check_native_link(page):
         studio.request("/window/recall","POST")
         def matching(view):
             frame=view.get("expression",{}).get("frame") or {}
-            return frame.get("scene")=="eat_rice" and frame.get("life",{}).get("phase")=="midday"
+            return frame.get("scene")=="main" and frame.get("life",{}).get("phase")=="midday"
         state=until(studio.window,matching,50)
         assert not state["view"]["voice"]
         page.click("#lifePetStop")
         expect(page.locator("#lifeNotice")).to_contain_text("已结束")
         until(studio.window,lambda w:not w.get("expression",{}).get("enabled"))
-        return {"phase":"midday","scene":"eat_rice","voice":False,"stopped":True}
+        return {"phase":"midday","scene":"main","voice":False,"stopped":True}
     finally:
         if studio.window().get("opened"):
             studio.request("/window/close","POST")

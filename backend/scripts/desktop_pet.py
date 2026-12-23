@@ -15,7 +15,7 @@ from time import monotonic
 
 import httpx
 from app.core.desktop_assets import AVATAR
-from app.schemas.desktop import Appearance, DesktopMessage
+from app.schemas.desktop import Appearance, DesktopMessage, stored_appearance
 from app.stores.companion_presence import display_available
 from app.stores.pet_window import (
     control_mac, control_socket, device_key, mac_profile, mac_socket, private_directory, window_url,
@@ -48,7 +48,7 @@ class DesktopHost:
         self.cache = directory / "appearance.json"
         if self.cache.is_file() and not self.cache.is_symlink():
             with suppress(ValueError, OSError):
-                self.options = Appearance.model_validate_json(self.cache.read_bytes())
+                self.options = Appearance.model_validate(stored_appearance(json.loads(self.cache.read_bytes())))
         self.visible = True
         self.connected = False
         self.ready = asyncio.Event()
@@ -108,7 +108,7 @@ class DesktopHost:
         if packet:
             self.revision = packet["revision"]
             self.options = Appearance.model_validate(
-                {k: packet["options"][k] for k in Appearance.model_fields}
+                stored_appearance({k: v for k, v in packet["options"].items() if k in Appearance.model_fields})
             )
             appearance = self.options.model_dump_json().encode()
             if not self.cache.is_file() or self.cache.is_symlink() or self.cache.read_bytes() != appearance:
@@ -120,7 +120,6 @@ class DesktopHost:
             "bind",
             preferences=opt.model_dump(),
             name=packet["name"] if packet else "小肥鱼",
-            rotation={"swing": opt.swing, "eat_rice": opt.eat_rice},
             desktopByDefault=opt.auto_open,
             voice=opt.voice and self.connected,
             offline=not self.connected,
@@ -218,13 +217,7 @@ class DesktopHost:
 
     async def edit(self, msg):
         kind = msg["kind"]
-        changes = (
-            msg.get("change", {})
-            if kind == "appearanceChange"
-            else (
-                msg["value"] if kind == "setRotation" else {"auto_open": msg["value"]}
-            )
-        )
+        changes = msg.get("change", {}) if kind == "appearanceChange" else {"auto_open": msg["value"]}
         error = None
         async with self.edit_lock:
             try:
@@ -245,17 +238,7 @@ class DesktopHost:
                 self.revision = res.json()["revision"]
             except (httpx.HTTPError, ValueError, KeyError):
                 error = "外观未保存，请重新连接后重试"
-            if kind == "setRotation":
-                await self.send(
-                    "rotationSaved",
-                    id=msg["id"],
-                    value={
-                        "swing": self.options.swing,
-                        "eat_rice": self.options.eat_rice,
-                    },
-                    error=error,
-                )
-            elif kind == "setDefault":
+            if kind == "setDefault":
                 await self.send(
                     "defaultMode", value=self.options.auto_open, error=error
                 )
@@ -352,7 +335,7 @@ class DesktopHost:
                     k: msg["view"][k]
                     for k in ("scale", "mode", "scene", "expression", "state", "voice")
                 }
-            elif kind in {"setRotation", "setDefault", "appearanceChange"}:
+            elif kind in {"setDefault", "appearanceChange"}:
                 await self.edit(msg)
             elif kind == "topicList":
                 await self.topics()

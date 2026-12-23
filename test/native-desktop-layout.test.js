@@ -1,3 +1,4 @@
+import {testPet} from './native-pet-fixture.js';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { appendFile, cp, mkdtemp, rm } from 'node:fs/promises';
@@ -28,9 +29,11 @@ window.fishReceive = async (message) => {
   }
   document.querySelector('#avatar').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
   await measure('#settings');
-  document.querySelector('#rotationSettings').open = true;
+  if (document.getElementById('rotationSettings')) throw Error('旧轮换控件仍然存在');
+  const slider = document.getElementById('scale');
+  slider.value = 50;
+  slider.dispatchEvent(new Event('input'));
   await measure('#settings');
-  document.querySelector('#rotationSettings').open = false;
   document.querySelector('#chat').click();
   await measure('nav', '#compose');
   document.querySelector('#actions').click();
@@ -46,7 +49,7 @@ test('原生桌宠的工具栏、设置和输入框随人物排列，窗口没�
   try {
     await cp(avatar, root, { recursive: true });
     await appendFile(path.join(root, 'desktop/pet.js'), '\n' + probe);
-    const { stdout } = await run(path.join(avatar, 'desktop/FishPet'), [root], { timeout: 20000 });
+    const { stdout } = await run(await testPet(root), [root], { timeout: 20000 });
     const result = stdout.trim().split('\n').map((line) => JSON.parse(line)).find((m) => m.kind === 'layoutProbe');
     assert.equal(result?.rows.length, 4, stdout);
     for (const row of result.rows) {

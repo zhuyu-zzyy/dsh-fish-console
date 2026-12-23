@@ -7,7 +7,7 @@ from app.crud import companion_topics as links
 from app.models.chat import ReplyRun, Outbox
 from app.models.runtime import RuntimeEvent
 from app.crud import desktop, identity, runtime, companionship
-from app.schemas.desktop import PetOptions
+from app.schemas.desktop import PetOptions, stored_appearance
 from app.utils.clock import now
 
 
@@ -36,7 +36,7 @@ class Desktop:
             row = desktop.preferences(db, edit=True)
             if edit.revision != row.revision:
                 raise DesktopConflict("设置已变化，请重新读取")
-            options = PetOptions.model_validate(row.options).model_dump()
+            options = PetOptions.model_validate(stored_appearance(row.options)).model_dump()
             if hasattr(edit, "options"):
                 old_source = options["source"]
                 options = edit.options.model_dump()
@@ -59,9 +59,8 @@ class Desktop:
                 if row.imported:
                     raise DesktopConflict("旧版桌宠偏好已经导入")
                 row.imported = True
-                row.initial_position = (
-                    edit.position.model_dump() if edit.position else None
-                )
+                if edit.position is not None:
+                    row.initial_position = edit.position.model_dump()
                 options.update(
                     edit.model_dump(exclude={"revision", "position"}, exclude_none=True)
                 )

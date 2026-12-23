@@ -8,7 +8,7 @@ OUT=Path(__file__).resolve().parents[2]/"docs/evidence/emotion-stage4"
 FONT=ImageFont.truetype("/System/Library/Fonts/STHeiti Light.ttc",18)
 NAMES={"happy":"开心","gentle":"温柔","calm":"平静","excited":"兴奋","shy":"害羞","surprised":"惊喜","curious":"好奇","proud":"得意",
        "worried":"关切","sad":"难过","disappointed":"失落","angry":"生气","resigned":"无奈","sleepy":"困倦","lazy":"慵懒","natural":"自然",
-       "main":"聊天立姿","swing":"荡秋千","eat_rice":"吃白米饭","sleep":"躺床睡觉"}
+       "main":"聊天立姿","sleep":"躺床睡觉"}
 
 
 def label(sheet,x,y,text):
@@ -17,10 +17,8 @@ def label(sheet,x,y,text):
 
 def palettes():
     scenes=[("complexion-before","立姿 · 调整前",(161,267,325,383),[(195,345),(244,343),(295,345)]),
-            ("complexion-after","立姿 · 调整后",(161,267,325,383),[(195,345),(244,343),(295,345)]),
-            ("scene-swing","秋千 · 原版",(174,279,315,368),[(204,340),(245,340),(283,340)]),
-            ("scene-eat_rice","白米饭 · 原版",(164,244,322,357),[(198,300),(242,302),(283,300)])]
-    sheet=Image.new("RGB",(848,202),"#f2f4f5")
+            ("complexion-after","立姿 · 调整后",(161,267,325,383),[(195,345),(244,343),(295,345)])]
+    sheet=Image.new("RGB",(424,202),"#f2f4f5")
     samples={}
     for i,(key,title,box,points) in enumerate(scenes):
         im=Image.open(OUT/(key+".png")).convert("RGBA")
@@ -39,10 +37,7 @@ def palettes():
     mask=ImageChops.lighter(ImageChops.lighter(rgb.getchannel("R"),rgb.getchannel("G")),rgb.getchannel("B")).point(lambda n:255 if n>3 else 0)
     bbox=mask.getbbox()
     assert bbox and bbox[0]>=160 and bbox[1]>=245 and bbox[2]<=327 and bbox[3]<=380,bbox
-    for target in ("scene-swing","scene-eat_rice"):
-        before=sum(math.dist(a,b) for a,b in zip(samples["complexion-before"],samples[target]))
-        after=sum(math.dist(a,b) for a,b in zip(samples["complexion-after"],samples[target]))
-        assert after<before,(target,before,after)
+    assert samples["complexion-before"] != samples["complexion-after"]
     (OUT/"complexion-samples.json").write_text(json.dumps({"rgb_5x5_medians":samples,"delta_bbox_at_3":bbox},indent=2)+"\n")
 
 

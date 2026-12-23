@@ -1,11 +1,24 @@
 from hashlib import sha256
 from typing import Annotated, Literal
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-Scene = Literal["auto", "main", "swing", "eat_rice", "sleep"]
-Expression = Literal[
-    "auto", "random", "neutral", "happy", "innocent", "content", "drowsy", "closed"
-]
+from app.enums.desktop import Scene
+
+Expression = Literal["auto", "random", "closed"]
+
+
+def stored_appearance(data):
+    """Read legacy settings without rewriting their source or relaxing live edits."""
+    if not isinstance(data, dict):
+        return data
+    values = {k: v for k, v in data.items() if k not in {"swing", "eat_rice", "rotation"}}
+    if values.get("scene") in ("swing", "eat_rice"):
+        values["scene"] = "main"
+    if values.get("expression") in ("neutral", "happy", "innocent", "content", "drowsy"):
+        values["expression"] = "auto"
+    return values
+
+
 Source = Literal["home", "owner_qq"]
 Action = Literal["open", "hide", "recall", "close", "stopSpeech"]
 
@@ -48,8 +61,12 @@ class Appearance(Strict):
     expression: Expression = "auto"
     reduced: bool = False
     voice: bool = False
-    swing: int = Field(84, ge=5, le=3600)
-    eat_rice: int = Field(36, ge=5, le=3600)
+
+    @model_validator(mode="after")
+    def compatible_expression(self):
+        if self.scene == "main" and self.expression == "closed":
+            self.expression = "auto"
+        return self
 
 
 class PetOptions(Appearance):
@@ -78,5 +95,9 @@ class LegacyAppearance(Strict):
     position: Position | None = None
     revision: int = Field(ge=1)
     auto_open: bool
-    swing: int = Field(ge=5, le=3600)
-    eat_rice: int = Field(ge=5, le=3600)
+
+    # Only this import endpoint may consume an old payload with timer fields.
+    @model_validator(mode="before")
+    @classmethod
+    def legacy_timers(cls, values):
+        return stored_appearance(values)

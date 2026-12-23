@@ -1,7 +1,7 @@
 "use strict";
 (() => {
     const phases = {morning:"晨起", day:"白天", midday:"午休", afternoon:"午后", evening:"晚间放松", night:"夜间休息", off:"节律关闭"};
-    const scenes = {main:"聊天立姿", swing:"荡秋千", eat_rice:"吃白米饭", sleep:"躺床睡觉"};
+    const scenes = {main:"聊天立姿", sleep:"躺床睡觉"};
     const phasesInOrder = Object.keys(phases).filter(p => p !== "off");
     let saved, consent, selected, result, experiment, series = [], generation = 0;
     const fields = Object.fromEntries(phasesInOrder.map(p => {

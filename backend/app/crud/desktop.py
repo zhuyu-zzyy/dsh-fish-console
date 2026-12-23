@@ -3,7 +3,7 @@ from app.crud import identity
 from app.models.chat import Message, Outbox, ReplyRun, Room, StreamCursor
 from app.models.desktop import DesktopPreferences
 from app.models.identity import Principal, Role, RoleVersion, Workspace
-from app.schemas.desktop import PetOptions
+from app.schemas.desktop import PetOptions, stored_appearance
 
 
 def preferences(db, edit=False):
@@ -17,7 +17,7 @@ def preferences(db, edit=False):
 def context(db, app_id):
     agent = identity.agent(db)
     pref = preferences(db)
-    options = PetOptions.model_validate(pref.options)
+    options = PetOptions.model_validate(stored_appearance(pref.options))
     role = db.get_one(Role, agent.role_id)
     version = db.get_one(RoleVersion, (role.id, role.revision))
     home = db.get_one(Workspace, agent.home_workspace_id)

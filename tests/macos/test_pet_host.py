@@ -48,6 +48,30 @@ class PetControls(TestCase):
             with patch.dict(os.environ, FISH_MAC_PORT=port), self.assertRaises(ValueError):
                 window_url(self.main)
 
+    def test_old_offline_cache_and_repeated_binds(self):
+        async def exercise(scene):
+            cache = self.main / "appearance.json"
+            old = dict(scene=scene, expression="content", scale=57, reduced=True, auto_open=True,
+                       voice=False, swing=99, eat_rice=81, rotation={"swing": 22})
+            cache.write_text(json.dumps(old))
+            host = DesktopHost(self.main, window_url(self.main))
+            output = []
+            async def report(kind, **packet):
+                output.append((kind, packet))
+            host.send = report
+            await host.bind()
+            self.assertEqual(json.loads(cache.read_bytes()), old)
+            for _ in range(2):
+                await host.bind(dict(options=old, revision=3, name="QA"))
+            expected = dict(scene="main", expression="auto", scale=57, reduced=True, auto_open=True, voice=False)
+            self.assertEqual(json.loads(cache.read_bytes()), expected)
+            self.assertEqual([kind for kind, _ in output], ["bind"] * 3)
+            for _, packet in output:
+                self.assertEqual(packet["preferences"], expected)
+                self.assertFalse(packet["voice"])
+        for scene in ("swing", "eat_rice"):
+            asyncio.run(exercise(scene))
+
     def test_no_compiler_fallback_or_tcp_fallback(self):
         with self.assertRaises(ValueError):
             native_binary(self.main)

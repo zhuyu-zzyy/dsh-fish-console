@@ -122,7 +122,7 @@ def check(gateway_dir, out):
                         row=req("POST","/preview",{**payload,"lease":lease})
                         lease=row.get("lease")
                         return row
-                    for scene in ("main","swing","eat_rice","sleep"):
+                    for scene in ("main","sleep"):
                         req("PUT","/appearance",{"revision":req("GET","")["revision"],"scene":scene,"voice":False,"reduced":False})
                         act(action="pose",expression="shy",intensity=.88)
                         ready=await_value(status,lambda v:(v.get("expression",{}).get("frame") or {}).get("scene")==scene)

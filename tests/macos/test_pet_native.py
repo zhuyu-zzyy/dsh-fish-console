@@ -94,7 +94,7 @@ async def exercise_window(root, out):
         server = await asyncio.start_unix_server(handler,path=os.environ["FISH_MAC_BACKEND_SOCKET"])
         try:
             await wait_for(lambda s:s["connected"])
-            for idx,scene in enumerate(("main","swing","eat_rice","sleep"),2):
+            for idx,scene in enumerate(("main","sleep"),2):
                 packet["revision"] = idx
                 packet["options"].update(scene=scene)
                 await feed.put(idx)

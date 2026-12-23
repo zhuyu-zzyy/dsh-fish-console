@@ -1,3 +1,4 @@
+import {testPet} from './native-pet-fixture.js';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { appendFile, cp, mkdtemp, rm } from 'node:fs/promises';
@@ -25,7 +26,7 @@ async function exercise() {
   };
   function available(expected) {
     const actual = [...expression.options].filter(option => !option.disabled).map(option => option.value).sort();
-    if (expression.disabled || expression.options.length !== 11 || JSON.stringify(actual) !== JSON.stringify([...expected, 'random'].sort())) {
+    if (expression.disabled || expression.options.length !== 6 || JSON.stringify(actual) !== JSON.stringify([...expected, 'random'].sort())) {
       throw Error('表情选项可用性错误：' + actual.join(','));
     }
   }
@@ -62,20 +63,14 @@ async function exercise() {
   if (expression.value !== 'random') throw Error('随机模式未保持选中');
   express('action:blink');
   if (expression.value !== 'auto') throw Error('手动动作未退出随机模式');
-  for (const id of ['swing','eat_rice','sleep']) {
-    choose(id);
-    await visible(id);
-    available(id === 'sleep' ? ['auto', 'closed'] : ['auto', 'neutral', 'happy', 'innocent', 'content', 'drowsy', 'closed']);
-    express('action:blink', false);
-    if (canvas.dataset.fishScene !== id) throw Error('禁用动作切走了当前场景');
-    if (id === 'swing') express('happy');
-    if (id === 'eat_rice' && expression.value !== 'happy') throw Error('兼容场景切换丢失表情选择');
-    if (id === 'sleep') {
-      if (expression.value !== 'auto') throw Error('不兼容表情未显示场景默认');
-      express('happy', false);
-      express('closed');
-    }
-  }
+  if ([...select.options].map(o => o.value).join() !== 'auto,main,sleep') throw Error('场景菜单不匹配');
+  choose('sleep');
+  await visible('sleep');
+  available(['auto', 'closed']);
+  express('action:blink', false);
+  if (canvas.dataset.fishScene !== 'sleep') throw Error('禁用动作切走了当前场景');
+  if (expression.value !== 'auto') throw Error('不兼容表情未显示场景默认');
+  express('closed');
   express('random');
   window.fishReceive({kind:'listen',generation:1,value:true});
   await visible('main');
@@ -84,12 +79,13 @@ async function exercise() {
   express('action:blink', false);
   window.fishReceive({kind:'listen',generation:1,value:false});
   available(['auto', ...actions]);
-  choose('eat_rice');await visible('eat_rice');
+  choose('sleep');await visible('sleep');
   if (expression.value !== 'random') throw Error('切换场景后丢失随机模式');
   const event = (type,data) => window.fishReceive({kind:'event',generation:1,event:{type,data}});
   event('turn/start',{turn:'test'});await visible('main');
   event('fish-avatar/cue',{turn:'test',idleScene:'swing',idleExpression:'innocent'});
-  event('turn/end',{turn:'test',reason:{kind:'completed'}});await visible('swing');
+  event('turn/end',{turn:'test',reason:{kind:'completed'}});await visible('main');
+  await new Promise(resolve => setTimeout(resolve, 350));
   await visible('main');
   if (expression.value !== 'random') throw Error('回复结束后丢失随机模式');
   express('auto');
@@ -107,12 +103,12 @@ test('原生窗口表情菜单按场景置灰，随机模式跨场景与忙碌�
       'window.fishReceive = async message => { originalReceive(message); if (message.kind !== "initialScale") return;\n' +
       'try { post({kind:"idleProbe", result: await (' + exercise.toString() + ')()}); } ' +
       'catch(error){post({kind:"idleProbe", error:error.message});} $("close").click(); };\n');
-    const {stdout}=await run(path.join(avatar,'desktop/FishPet'),[root],{timeout:40000});
+    const {stdout}=await run(await testPet(root),[root],{timeout:40000});
     const result=stdout.trim().split('\n').map(s=>JSON.parse(s)).find(m=>m.kind==='idleProbe');
     assert.deepEqual(result?.result, {
-      frames: ['swing','eat_rice','sleep','main','eat_rice','main','swing','main'],
+      frames: ['sleep','main','sleep','main','main','main'],
       expressions: ['auto', 'action:front', 'action:blink', 'action:glance', 'action:blink',
-        'random', 'action:blink', 'happy', 'closed', 'random', 'auto'],
+        'random', 'action:blink', 'closed', 'random', 'auto'],
     }, stdout);
   } finally { await rm(root,{recursive:true,force:true}); }
 });

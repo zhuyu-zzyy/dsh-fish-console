@@ -11,7 +11,7 @@ import {createAvatarPlayer} from '../../lib/avatar/scenes.js';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const avatar=join(root,'lib/avatar'), wasm=readFileSync(join(avatar,'purism.wasm'));
 const catalog={}, timings={};
-for (const scene of ['main','swing','eat_rice','sleep']) {
+for (const scene of ['main','sleep']) {
   const folder=scene==='main'?join(avatar,'model'):join(avatar,'scenes',scene);
   const base=scene==='main'?'fish':scene;
   const refs=JSON.parse(readFileSync(join(folder,base+'.model3.json'))).FileReferences;
@@ -41,7 +41,12 @@ test('all sixteen faces use supported model IDs; sleep preserves the closed art'
   for (const [scene,info] of Object.entries(catalog)) {
     for (const [key,list] of Object.entries(info.map)) {
       assert.ok(list.every(id=>info.parameters.includes(id)));
-      if(scene==='sleep') assert.deepEqual(list,[]);
+      const driver=presentation(), params={parameters:new Set(info.parameters)};
+      assert.ok(driver.receive(packet(1,key),0));
+      const actual=driver.frame(pose,160,params,scene,'IDLE',false,false);
+      assert.equal(driver.status().frame.reaction,key);
+      assert.ok(Object.values(actual).every(Number.isFinite));
+      if(scene==='sleep') {assert.deepEqual(list,[]);assert.deepEqual(actual,pose);}
       else if(key!=='natural') assert.ok(list.length);
     }
   }
@@ -77,8 +82,8 @@ test('manual scene wins while busy; automatic scene holds against rapid activity
   let state='IDLE',now=0,rev=0;
   const controller={activity:()=>({state,since:0,revision:rev}),cue:()=>null};
   const p=createAvatarPlayer(controller,()=>0,false,{now:()=>now,hour:()=>12,presentation:presentation()});
-  assert.equal(p.scene(21000),'swing');
-  p.select('eat_rice',22000); state='THINKING'; assert.equal(p.scene(23000),'eat_rice');
+  assert.equal(p.scene(21000),'main');
+  p.select('sleep',22000); state='THINKING'; assert.equal(p.scene(23000),'sleep');
   p.select('auto',24000);assert.equal(p.scene(24001),'main');
   state='IDLE';assert.equal(p.scene(24002),'main');
 });
@@ -112,6 +117,6 @@ test('actual per-frame composition budget',()=>{
     for(let i=0;i<n;i++) engine.frame(pose,i*16,a,scene,'IDLE',false,false);
     timings[scene]={frames:n,microseconds_per_frame:Math.round((performance.now()-start)*1000/n*100)/100};
   }
-  const dir=join(root,'docs/evidence/emotion-stage4'); mkdirSync(dir,{recursive:true});
+  const dir=process.env.FISH_SCENE_EVIDENCE || join(root,'docs/evidence/emotion-stage4'); mkdirSync(dir,{recursive:true});
   writeFileSync(join(dir,'resources.json'),JSON.stringify({scenes:catalog,performance:timings},null,2)+'\n');
 });

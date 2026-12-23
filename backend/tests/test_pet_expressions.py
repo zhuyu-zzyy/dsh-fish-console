@@ -220,12 +220,8 @@ def test_console_capabilities_admin_only_and_no_live_qq(database, tmp_path):
         assert api.get(route, headers=read).status_code == 401
         active = api.get(route, headers=admin)
         assert active.headers["cache-control"] == "no-store"
-        assert [len(i["parameters"]) for i in active.json()["scenes"].values()] == [
-            17,
-            12,
-            16,
-            8,
-        ]
+        assert {k: len(v["parameters"]) for k, v in active.json()["scenes"].items()} == {"main": 17, "sleep": 8}
+        assert active.json()["scenes"]["sleep"]["expressions"] == ["closed"]
         assert (
             api.post(
                 route + "/preview", headers=read, json={"action": "reset"}

@@ -113,7 +113,7 @@ def main():
                 "speed": f["speed"],
                 "window": state["geometry"]["window"],
             }
-        for scene in ["main", "swing", "eat_rice", "sleep"]:
+        for scene in ["main", "sleep"]:
             studio.appearance(scene)
             w = studio.frame(scene=scene)
             sleep(0.45)
@@ -150,9 +150,9 @@ def main():
         assert (
             evidence["decay"][-1]["mood_valence"] > evidence["decay"][0]["mood_valence"]
         )
-        studio.appearance("swing", reduced=True)
+        studio.appearance("main", reduced=True)
         studio.action("pose", expression="excited")
-        f = studio.frame(scene="swing", reaction="excited", reduced=True)["expression"][
+        f = studio.frame(scene="main", reaction="excited", reduced=True)["expression"][
             "frame"
         ]
         assert "ParamAngleY" not in f["parameters"]
@@ -162,7 +162,7 @@ def main():
         studio.request("/window/hide", "POST")
         studio.action("pose", expression="worried")
         studio.request("/window/open", "POST")
-        after = studio.frame(scene="swing", reaction="worried", reduced=True)
+        after = studio.frame(scene="main", reaction="worried", reduced=True)
         assert (
             before["metrics"]["captions"] == after["metrics"]["captions"]
             and before["expression"]["pulses"] == after["expression"]["pulses"]
@@ -181,7 +181,7 @@ def main():
         studio.request("/window/close", "POST")
         until(studio.window, lambda w: not w.get("opened"))
         studio.request("/window/open", "POST")
-        w = studio.frame(scene="swing", reaction="worried", reduced=True)
+        w = studio.frame(scene="main", reaction="worried", reduced=True)
         assert (
             w["pid"] != oldpid
             and w["expression"]["pulses"] == 0

@@ -104,7 +104,7 @@ def main():
                     source="owner_qq",
                     voice=True,
                     scale=83,
-                    scene="swing",
+                    scene="sleep",
                     expression="happy",
                     other_status=True,
                 ),
@@ -239,7 +239,7 @@ def main():
             host = spawn()
             restored = wait(connected, "restart")
             assert restored["pid"] != pid
-            wait(lambda: state()["view"].get("scene") == "swing", "restart scene")
+            wait(lambda: state()["view"].get("scene") == "sleep", "restart scene")
             final = state()
             assert (
                 final["view"]["scale"],

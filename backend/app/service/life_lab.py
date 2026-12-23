@@ -6,6 +6,7 @@ from math import ceil
 from uuid import NAMESPACE_URL, uuid5
 from zoneinfo import ZoneInfo
 
+from app.enums.desktop import RENDER_SCENES
 from app.emotion_engine import adaptation, engine, life
 from app.schemas.emotion import Anchor, EmotionEvent, EventKind
 
@@ -35,7 +36,7 @@ def scene_changes(hints, end):
     rows = []
     for i, hint in enumerate(hints):
         target = hint["scene"]
-        if target is None or target == current:
+        if target not in RENDER_SCENES or target == current:
             continue
         since = hint["minute"] * 60
         commit = max(since + 4, changed + 30 if changed is not None else 0) + .18

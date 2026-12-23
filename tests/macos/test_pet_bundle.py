@@ -248,13 +248,13 @@ async def check(root, url, output, voice, packaged, mocks):
         await capture("composer")
         await action("collapse")
         await until(lambda:window.routing_presence()=="interactive","collapse")
-        for scene in ("main","swing","eat_rice","sleep"):
+        for scene in ("main","sleep"):
             await asyncio.to_thread(edit,scene=scene)
             await until(lambda:window.status().get("scene")==scene,scene)
             await asyncio.sleep(.3)
             await capture(scene)
-        await asyncio.to_thread(edit,scene="main",scale=75,expression="happy")
-        await until(lambda:window.status().get("scale")==75 and window.status()["view"].get("expression")=="happy","appearance")
+        await asyncio.to_thread(edit,scene="main",scale=75,expression="random")
+        await until(lambda:window.status().get("scale")==75 and window.status()["view"].get("expression")=="random","appearance")
         await asyncio.to_thread(edit,scale=50,expression="auto")
         await until(lambda:window.status().get("scale")==50 and window.status().get("scene")=="main","scale reset")
         assert metric("captions") == 0

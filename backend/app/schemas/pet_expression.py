@@ -2,6 +2,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, StrictBool, model_validator
 
+from app.enums.desktop import Scene
 from app.schemas.emotion import EventKind, Expression, Strength, Value
 
 
@@ -36,7 +37,7 @@ class FollowSelection(Value):
 
 
 class WindowAppearance(Value):
-    scene: Literal["main", "swing", "eat_rice", "sleep", "auto"]
+    scene: Scene
     voice: StrictBool
     reduced: StrictBool
     revision: Annotated[int, Field(strict=True, ge=1)]

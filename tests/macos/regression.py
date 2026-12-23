@@ -75,8 +75,17 @@ def stage(work, app, drill, legacy):
             copy(path, release / path.relative_to(PROJECT))
     pristine = manifest(release)
     baseline = json.loads((EVIDENCE / "1.3.0a0/source-inventory.json").read_text())["included"]
-    # Only the legacy login helper changed during integration. Pin its reduced
-    # implementation separately. All test sources still match the frozen suite.
+    # Pin the replacement scene cases and keep every unrelated frozen fixture.
+    baseline.update({
+        "backend/scripts/import_desktop.py": "b24ed10c578829415b1cc867def4a41f9003a0dc10fd59d1952697481d5e06ae",
+        "test/avatar.test.js": "f7c7e915ae727d87aadd6a63398ae169aaa8c6e00a5cba71784bceb686621e55",
+        "test/idle-scenes.test.js": "95fc155abb2978532f8b7d1af95d5b01ea4f165f6a1aeb7d4544bce76c13495f",
+        "backend/tests/test_desktop.py": "2c874df6bb0c698edd7b7fafa9b450c224f353d4fcf2afc11b7be88f13b542ec",
+        "backend/tests/test_desktop_import.py": "e3e2974956dae126d2fe845899117f83187e45f5293a89c5f3043725cd903dbb",
+        "backend/tests/test_pet_expressions.py": "26d3a2b5cbc3d018c3bda06a6d5e75ce83cb3797a8d1922e64a2b84fecfacd91",
+        "backend/tests/test_emotion_life.py": "958205165f660b62f87c04bc702f6b483bb0f39d8a3310b48eb82c3f6880ed34",
+        "backend/tests/test_scene_removal.py": "9419d9a2184c8f856e83227b608127f80b574fb0ef1495ee33405e7657a11f6e",
+    })
     baseline["backend/scripts/start_monitor.py"] = "a6b226600419c3422103ee63df53d3fd0254692068796ef1461f79562116ad16"
     extra = ["backend/tests/conftest.py", "test/idle-scenes.test.js", "test/avatar.test.js",
              "backend/scripts/start_monitor.py", "backend/scripts/import_desktop.py",
@@ -227,7 +236,7 @@ print(json.dumps(dict(legacy_tree_blocked=True,external_network_blocked=True,db_
         return {"FISH_TEST_DATABASE_URL":f"postgresql+psycopg://fish_drill@/{name}?host={self.env['PGHOST']}&port={self.env['PGPORT']}"}
 
     def suite(self):
-        print("render + context + 329", flush=True)
+        print("render + context + 329 + scene removal", flush=True)
         self.run(self.bin/"node", "--test", "test/avatar.test.js", "test/idle-scenes.test.js",
                  cwd=self.backend.parent, log="render.log")
         lines = (self.out / "render.log").read_text()
@@ -241,10 +250,16 @@ print(json.dumps(dict(legacy_tree_blocked=True,external_network_blocked=True,db_
                  timeout=900)
         def labels(xml):
             rows = list(ElementTree.parse(xml).iter("testcase"))
-            assert len(rows)==329 and all(not any(n.tag in {"error","failure","skipped"} for n in row) for row in rows)
+            assert all(not any(n.tag in {"error","failure","skipped"} for n in row) for row in rows)
             return Counter((row.attrib["classname"], re.sub(r"\[[a-f0-9]{64}\]$", "[build]", row.attrib["name"]))
                            for row in rows)
-        assert labels(self.out/"backend.xml") == labels(BASE/"packaged/backend.xml")
+        previous = labels(BASE/"packaged/backend.xml")
+        assert sum(previous.values()) == 329
+        expected = previous.copy()
+        for name in ("catalog_and_daytime", "read_only_repair_and_next_save",
+                     "legacy_modes_are_idempotent", "live_and_preview_reject_retired_scenes_without_mutation"):
+            expected[("tests.test_scene_removal", "test_" + name)] += 1
+        assert labels(self.out/"backend.xml") == expected
         # The old suite tests legacy launcher/port semantics. Verify Node consumers a
         # second time with packaged flags and the system package manager blocked.
         self.run(self.py, "-B", "-m", "pytest", "-vv", "-p", "no:cacheprovider", "--tb=short",
@@ -254,7 +269,7 @@ print(json.dumps(dict(legacy_tree_blocked=True,external_network_blocked=True,db_
                  env={**self.fresh("native_node"), **self.native()}, log="native-node.log")
         native = list(ElementTree.parse(self.out/"native-node.xml").iter("testcase"))
         assert len(native)==8 and all(not any(n.tag in {"error","failure","skipped"} for n in row) for row in native)
-        return {"backend":329, "skipped":0, "same_rc1_test_ids":True, "context":3, "render":20,
+        return {"backend":sum(expected.values()), "skipped":0, "preserved_rc1_test_ids":329, "context":3, "render":20,
                 "additional_native_node_rechecks":len(native)}
 
     def drill(self):

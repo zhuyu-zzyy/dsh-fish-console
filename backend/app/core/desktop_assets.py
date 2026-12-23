@@ -12,7 +12,8 @@ MODULES = (
     "controller.js",
     "core.js",
     "cues.js",
-    "idle-rotation.js",
+    "scene-rules.json",
+    "scene-rules.js",
     "renderer.js",
     "expression-engine.js",
     "scenes.js",
@@ -29,14 +30,20 @@ MODULES = (
 )
 
 
-MODELS = ("model/fish", "scenes/eat_rice/eat_rice", "scenes/sleep/sleep", "scenes/swing/swing")
+RULES = AVATAR / "scene-rules.json"
+# The headless backend can also be installed without any avatar files.
+SCENE_MODES = json.loads(RULES.read_bytes()) if RULES.is_file() else []
+SCENE_MODELS = {row["id"]: row["model"] for row in SCENE_MODES if "model" in row}
+MODELS = tuple(SCENE_MODELS.values())
 
 
 def model_assets():
-    """Follow just the four model manifests, including shared scene expressions."""
+    """Follow the renderable manifests and their transitive dependencies."""
     seen = set()
     for model in MODELS:
-        manifest = AVATAR / f"{model}.model3.json"
+        manifest = Path(os.path.normpath(AVATAR / f"{model}.model3.json"))
+        if manifest.resolve() != manifest or not manifest.is_relative_to(AVATAR):
+            raise ValueError("Unexpected Live2D manifest")
         yield manifest
         if not manifest.is_file():  # The server can also be installed without Live2D.
             continue

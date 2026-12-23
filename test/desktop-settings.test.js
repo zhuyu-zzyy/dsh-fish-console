@@ -29,19 +29,18 @@ function mount(Component, props) {
     unmount: () => effects.forEach(effect => effect?.cleanup?.()) };
 }
 
-test('工作区设置使用桌宠真实状态，无需会话选择、保存轮换、远程缩放并保留失败草稿', async t => {
+test('工作区设置使用桌宠真实状态，无需会话选择、无轮换、远程缩放并报告失败', async t => {
   let source, closed = 0, fail = false;
   const calls = [];
   let state = { protocolVersion: 3, supported: true, opened: true, global: true, sessionId: 'session-A', lastSessionId: 'session-A', generation: 1,
     ready: true, controls: true, desktopByDefault: true, rotation: { swing: 160, eat_rice: 20 },
-    view: { scale: 100, mode: 'swing', scene: 'swing', expression: 'auto', state: 'IDLE', voice: false } };
+    view: { scale: 100, mode: 'sleep', scene: 'sleep', expression: 'auto', state: 'IDLE', voice: false } };
   t.mock.method(globalThis, 'fetch', async (_url, options) => {
     if (options?.method !== 'POST') return { ok: true, json: async () => structuredClone(state) };
     const data = JSON.parse(options.body); calls.push(data);
     if (fail) return { ok: false, json: async () => ({ error: '模拟保存失败' }) };
     if (data.action === 'open') state = { ...state, opened: true };
     if (data.action === 'close') state = { ...state, opened: false };
-    if (data.action === 'setRotation') state = { ...state, rotation: data.value };
     if (data.action === 'control') state = { ...state, view: { ...state.view, [data.name]: data.value } };
     return { ok: true, json: async () => structuredClone(state) };
   });
@@ -52,7 +51,7 @@ test('工作区设置使用桌宠真实状态，无需会话选择、保存轮�
   let unmounted = false; t.after(() => { if (!unmounted) ui.unmount(); });
   source.onmessage({ data: JSON.stringify(state) }); ui.render(); ui.render();
   assert.match(ui.text(), /会话 A/);
-  assert.equal(ui.button('保存轮换时间').props.disabled, true);
+  assert.doesNotMatch(ui.text(), /轮换|吃白米饭|荡秋千/);
   const options = ui.select('场景表情').children.flat();
   assert.equal(options.find(node => node.props.value === 'action:blink').props.disabled, true);
   assert.equal(options.find(node => node.props.value === 'random').props.disabled, false);
@@ -65,20 +64,17 @@ test('工作区设置使用桌宠真实状态，无需会话选择、保存轮�
   assert.deepEqual(calls.at(-1), { action: 'control', generation: 1, name: 'scale', value: 55 });
   assert.match(ui.text(), /55%/);
   const number = () => ui.nodes().filter(node => node.type === 'input' && node.props.type === 'number');
-  number()[0].props.onChange({ target: { value: '180' } }); ui.render();
-  assert.equal(ui.button('保存轮换时间').props.disabled, false);
-  assert.match(ui.text(), /轮换时间有未保存修改/);
-  source.onmessage({ data: JSON.stringify({ ...state, rotation: { swing: 200, eat_rice: 25 } }) }); ui.render(); ui.render();
-  assert.equal(number()[0].props.value, '180', '后台更新不能冲掉未保存输入');
-  fail = true; await ui.button('保存轮换时间').props.onClick(); ui.render();
-  assert.match(ui.text(), /模拟保存失败/); assert.equal(number()[0].props.value, '180');
-  fail = false; await ui.button('保存轮换时间').props.onClick(); ui.render();
-  assert.deepEqual(calls.at(-1).value, { swing: 180, eat_rice: 20 });
-  assert.match(ui.text(), /轮换时间已保存/);
-  assert.equal(ui.button('保存轮换时间').props.disabled, true);
+  assert.equal(number().length, 0);
+  assert.deepEqual(ui.select('待机场景').children.flat().map(o => o.props.value), ['auto','main','sleep']);
+  fail = true;
+  await ui.select('待机场景').props.onChange({target:{value:'main'}}); ui.render();
+  assert.match(ui.text(), /模拟保存失败/);
+  fail = false;
+  await ui.select('待机场景').props.onChange({target:{value:'main'}}); ui.render();
+  assert.deepEqual(calls.at(-1), {action:'control',generation:1,name:'scene',value:'main'});
   source.onmessage({ data: JSON.stringify({ ...state, view: { ...state.view, state: 'LISTENING' } }) }); ui.render();
   assert.equal(ui.select('待机场景').props.disabled, true);
-  assert.equal(ui.select('场景表情').children.flat().find(node => node.props.value === 'happy').props.disabled, true);
+  assert.equal(ui.select('场景表情').children.flat().find(node => node.props.value === 'action:blink').props.disabled, true);
   ui.unmount(); unmounted = true; assert.equal(closed, 1);
 });
 

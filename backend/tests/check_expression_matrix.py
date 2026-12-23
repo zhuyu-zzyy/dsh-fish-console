@@ -19,7 +19,7 @@ def main():
                 w.get("connected") and w.get("geometry", {}).get("docked") is False
             ),
         )
-        for scene in ("swing", "eat_rice", "sleep"):
+        for scene in ("main", "sleep"):
             s.appearance(scene)
             result["matrix"][scene] = {}
             for e in Expression:
@@ -28,10 +28,7 @@ def main():
                 f = w["expression"]["frame"]
                 assert f["scene"] == scene and f["reaction"] == e.value
                 assert bool(f["parameters"]) == (scene != "sleep"), (scene, e.value)
-                assert not any(
-                    k.startswith("ParamEyeBall") or k == "ParamMouthOpenY"
-                    for k in f["parameters"]
-                )
+                assert "ParamMouthOpenY" not in f["parameters"]
                 result["matrix"][scene][e.value] = {
                     "applied": list(f["parameters"]),
                     "strength": f["strength"],
