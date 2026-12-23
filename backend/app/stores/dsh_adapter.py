@@ -47,6 +47,8 @@ class DshAdapter:
 
     @contextmanager
     def connection(self):
+        if os.name == "nt":
+            raise AdapterError("executor_unavailable")
         try:
             info = self.directory.lstat()
             path = self.directory / "executor.sock"

@@ -29,7 +29,7 @@ def test_mac_session_fields_and_idle_opt_in(locked,console,login,screen_off,expe
 
 def test_known_disconnection_and_unresponsive_are_distinct(monkeypatch):
     # macOS AF_UNIX addresses are limited to 104 bytes, independent of filesystem limits.
-    with TemporaryDirectory(dir="/private/tmp",prefix="fish-pres-") as short_path:
+    with TemporaryDirectory(dir="/private/tmp" if sensors.sys.platform == "darwin" else None,prefix="fish-pres-") as short_path:
         win=PetWindow(short_path)
         assert win.routing_presence()=="offline"
     def stalled(_):raise TimeoutError()

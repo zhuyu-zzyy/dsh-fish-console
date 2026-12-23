@@ -29,11 +29,9 @@ from app.core.version import SERVICE_SCHEMAS, build_id, release_version
 from app.service.chat import ChatService
 from app.service.companion_scheduler import CompanionScheduler
 from app.service.perception import Perception
-from app.stores.mac_screen import LocalScreen
 from app.service.preference_memory import MemoryEngine
 from app.service.memory_backup import MemoryArchives
 from app.service.desktop import Desktop
-from app.stores.pet_window import PetWindow
 from app.service.delegations import Delegations
 from app.skills.tools import ToolRegistry
 from app.stores.dsh_adapter import DshAdapter
@@ -58,7 +56,13 @@ def worker(replies, stop: Event):
 
 
 def create_app(settings: Settings | None = None, *, model=None, start_worker=True, external_adapter=None, pet_studio=False,
-               local_maintenance=False, qq_factory=None) -> FastAPI:
+               local_maintenance=False, qq_factory=None, window_factory=None, screen=None) -> FastAPI:
+    if window_factory is None:
+        from app.stores.pet_window import PetWindow
+        window_factory = PetWindow
+    if screen is None:
+        from app.stores.mac_screen import LocalScreen
+        screen = LocalScreen()
     settings = settings or Settings.load()
     if pet_studio and (start_worker or settings.qq_app_id or settings.qq_app_secret):
         raise ValueError('开发桌宠需要关闭工作线程和 QQ 渠道')
@@ -72,11 +76,11 @@ def create_app(settings: Settings | None = None, *, model=None, start_worker=Tru
 
     archives = MemoryArchives(sessions)
     preferences = MemoryEngine(sessions, settings.qq_app_id)
-    window = PetWindow(settings.pet_directory)
+    window = window_factory(settings.pet_directory)
     studio = PetExpressions(sessions) if pet_studio else None
     desktop = Desktop(sessions, settings.qq_app_id, window, expressions=studio, chat=None if pet_studio else chat)
     scheduler = CompanionScheduler(sessions,chat,qq_client,window,settings.qq_app_id)
-    perception = Perception(sessions,settings.qq_app_id,LocalScreen(),gateway)
+    perception = Perception(sessions,settings.qq_app_id,screen,gateway)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -113,7 +117,7 @@ def create_app(settings: Settings | None = None, *, model=None, start_worker=Tru
                 if not studio:
                     desktop.expressions = PetExpressions(sessions, live=True)
                     preview_name = 'rc1-preview' if settings.pet_directory.name == 'rc1' else 'emotion-preview'
-                    lab_desktop = PreviewDesktop(lab_studio, PetWindow(settings.pet_directory.parent / preview_name))
+                    lab_desktop = PreviewDesktop(lab_studio, window_factory(settings.pet_directory.parent / preview_name))
                     app.include_router(desktop_routes(lab_desktop, edit_settings, preview=True))
                 app.state.dialogue_lab = DialogueLab(sessions, gateway, lab_studio, public_persona=not pet_studio)
                 app.include_router(pet_expression_routes(lab_studio, lab_desktop, edit_settings, AVATAR, preview=not pet_studio))

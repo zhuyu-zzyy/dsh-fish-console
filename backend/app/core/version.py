@@ -1,6 +1,7 @@
 from hashlib import sha256
 from pathlib import Path
 import tomllib
+import sys
 
 from .desktop_assets import desktop_files
 from .memory_assets import codec_files
@@ -36,6 +37,8 @@ def build_id() -> str:
                  if (project / "scripts" / name).is_file())
     files.extend((project / "macapp").rglob("*.py"))
     files.extend((project / "macapp").rglob("*.mjs"))
+    if sys.platform == "win32":
+        files.extend((project / "winapp").rglob("*.py"))
     files.extend(path for path in (project / "scripts/start_companion_dev.py", project / "scripts/start_emotion_dev.py")
                  if path.is_file())
     digest = sha256()

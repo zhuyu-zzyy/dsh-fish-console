@@ -6,11 +6,25 @@
   const all = selector => Array.from(document.querySelectorAll(selector));
   const text = (key, value) => { id(key).textContent = value ?? ""; };
   const section = document.body.dataset.macSection;
-  const bridge = window.webkit?.messageHandlers?.fish;
+  if (window.fishWindows) {
+    document.querySelectorAll(".macBody p, .macBody small, .macBody label").forEach(el => {
+      for (const n of el.childNodes) if (n.nodeType === Node.TEXT_NODE)
+        n.nodeValue=n.nodeValue.replaceAll("菜单栏","托盘").replaceAll("钥匙串","Windows 凭据保护");
+    });
+    id("macLogin").previousElementSibling.textContent = "登录 Windows 时启动";
+    id("macQQEnabled").disabled = true;
+    id("macQQEnabled").parentNode.lastChild.textContent = " 候选版仅保存凭证，禁止连接正式 QQ";
+    id("macDBMode").disabled = true;
+    for (const name of ["upgrade", "import", "export"])
+      document.querySelector('[data-action-mac="'+name+'"]')?.remove();
+  }
+  const bridge = window.fishWindows && window === top
+    ? {postMessage: action => window.chrome.webview.postMessage({bridge:'fish', action})}
+    : window.webkit?.messageHandlers?.fish;
   const content = document.querySelector(".macBody");
   const activeValues = new Set();
   const configForms = { macKimi: ["macAPI"], macQQ: ["macSecret"], macDB: ["macDBPassword"] };
-  const restartNote = "本机服务将自动重启。请先保存其他修改，稍后从菜单栏重新打开控制中心。";
+  const restartNote = "本机服务将自动重启。请先保存其他修改，稍后从" + (window.fishWindows ? "托盘" : "菜单栏") + "重新打开控制中心。";
   const approval = document.createElement("label");
   const initialize = document.createElement("input");
   initialize.type = "checkbox";

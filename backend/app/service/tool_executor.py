@@ -1,6 +1,7 @@
 """Validate both sides of each tool invocation. Workers are killed at a timeout or cancellation."""
 
 import json
+import os
 from multiprocessing import get_context
 from time import monotonic
 
@@ -12,6 +13,8 @@ def failure(code):
 
 
 def invoke(tool, arguments, scope, sender):
+    if os.name == "nt":
+        sender.send_bytes(b"ready")
     try:
         output = tool.handler(arguments, scope)
         verified = tool.outputs.model_validate(output).model_dump(mode="json")
@@ -54,7 +57,8 @@ class ToolExecutor:
         process_context = get_context("spawn")
         receiver, sender = process_context.Pipe(duplex=False)
         child = process_context.Process(target=invoke, args=(tool, arguments, scope, sender), daemon=True)
-        deadline = monotonic() + tool.timeout
+        starting = os.name == "nt"
+        deadline = monotonic() + (12 if starting else tool.timeout)
         try:
             child.start()
             sender.close()
@@ -64,8 +68,15 @@ class ToolExecutor:
                 if remaining <= 0:
                     return failure("tool_timeout")
                 if receiver.poll(min(0.05, remaining)):
-                    return json.loads(receiver.recv_bytes(16384))
-                if not child.is_alive():
+                    packet = receiver.recv_bytes(16384)
+                    if starting:
+                        if packet != b"ready":
+                            return failure("execution_error")
+                        starting = False
+                        deadline = monotonic() + tool.timeout
+                        continue
+                    return json.loads(packet)
+                if not child.is_alive() and not receiver.poll():
                     return failure("execution_error")
         except (OSError, EOFError, ValueError):
             return failure("execution_error")

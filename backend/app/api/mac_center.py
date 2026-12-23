@@ -1,5 +1,6 @@
 """Single-document WKWebView shell reusing the same inputs, JS and policies as the web console."""
 from pathlib import Path
+import sys
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -47,6 +48,8 @@ def render(section):
             _, after = script.split("</script>", 1)
             embedded = before + f'<script src="/mac/{base}.js"></script>' + after
     embedded = embedded.replace("在本机双击「启动小肥鱼.command」即可进入，也可使用独立设置令牌。", "请重新打开控制中心以更新本机会话。")
+    if sys.platform == "win32":
+        embedded = embedded.replace("macOS", "Windows").replace("登录 Mac", "登录 Windows")
     return (shell.replace("<!--STYLE-->", styles).replace("<!--PAGE-->", embedded)
             .replace("<!--SCRIPT-->", scripts).replace("{{SECTION}}", section).replace("{{LABEL}}", SECTIONS[section]))
 
