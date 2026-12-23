@@ -278,7 +278,8 @@ engine.dispose()
         assert "fish_test_" in cfg.database_url
         def launch(index):
             subprocess.run([sys.executable,"-B","-c",script,str(index)],check=True,
-                           env={"PATH":os.defpath,"PYTHONPATH":".","ROUTING_TEST_DB":cfg.database_url,
+                           env={**({"SystemRoot":os.environ["SystemRoot"]} if os.name=="nt" else {}),
+                                "PATH":os.defpath,"PYTHONPATH":".","ROUTING_TEST_DB":cfg.database_url,
                                 "ROUTING_BARRIER":str(tmp_path)})
         with ThreadPoolExecutor(2) as pool:list(pool.map(launch,range(2)))
         with db() as conn:

@@ -61,12 +61,15 @@ class MacSignals:
 
 @lru_cache(maxsize=1)
 def signals():
+    if sys.platform == "win32":
+        from .windows_signals import WindowsSignals
+        return WindowsSignals()
     return MacSignals()
 
 
 def display_available():
     try:
-        return sys.platform == "darwin" and signals().read(False, 1)[0] == "awake"
+        return sys.platform in {"darwin", "win32"} and signals().read(False, 1)[0] == "awake"
     except (AttributeError, OSError, ValueError):
         return False
 
@@ -75,7 +78,7 @@ def local_sample(window, options):
     started, wall = monotonic(), time()
     try:
         machine, activity = (signals().read(options.mac_activity, options.recent_minutes)
-                             if sys.platform == "darwin" else ("unknown", "unknown"))
+                             if sys.platform in {"darwin", "win32"} else ("unknown", "unknown"))
         desktop = window.routing_presence()
         if (desktop not in {"offline", "interactive", "chat_open", "unknown"}
                 or not 0 <= monotonic() - started <= 2 or not 0 <= time() - wall <= 2):

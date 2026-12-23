@@ -1,5 +1,4 @@
 """Private files owned by this installation only. Never load developer .env files."""
-import fcntl
 from hashlib import sha256
 import json
 import os
@@ -31,6 +30,7 @@ def read_private(path, default=None):
 
 
 def locked(path):
+    import fcntl
     handle = open(os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600), "r+")
     try:
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)

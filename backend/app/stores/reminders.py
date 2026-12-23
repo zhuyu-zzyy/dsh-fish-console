@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 import json
 import os
-from app.core.native_runtime import node_executable
+from app.core.native_runtime import node_executable, native_environment
 import subprocess
 from app.core.config import ROOT
 
@@ -20,9 +20,10 @@ def parse(text, instant, timezone):
             [node, str(file)],
             input=json.dumps([text, int(instant.timestamp() * 1000)]).encode(),
             capture_output=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             check=True,
             timeout=2,
-            env={"PATH": os.defpath, "TZ": timezone},
+            env=native_environment(TZ=timezone),
         )
         data = json.loads(proc.stdout)
         if data and "due" in data:

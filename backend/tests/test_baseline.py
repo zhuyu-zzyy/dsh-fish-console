@@ -23,6 +23,8 @@ def test_launcher_recognizes_running_builds(build):
 
 def test_login_across_builds_requires_the_same_local_checkout_and_protocol(monkeypatch):
     launcher = run_path(str(Path(__file__).resolve().parents[1] / "scripts/start_monitor.py"))
+    if not hasattr(launcher["os"], "getuid"):
+        monkeypatch.setattr(launcher["os"], "getuid", lambda: 501, raising=False)
     cwd = Path(__file__).resolve().parents[1]
     entry = "python -m uvicorn app.bootstrap:create_app --factory --host 127.0.0.1 --port 18764"
     evidence = ["42", "n" + str(cwd), entry]

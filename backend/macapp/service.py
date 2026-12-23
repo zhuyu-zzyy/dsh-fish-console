@@ -59,7 +59,7 @@ def origin_boundary(app, port, secret, cookie):
     return boundary
 
 
-def attach(app, settings, profile, params, pipe):
+def attach(app, settings, profile, params, pipe, *, preferences=None, boundary=None):
     from fastapi import Depends, HTTPException
     from fastapi.responses import HTMLResponse
     from app.api.mac_center import center_routes, SECTIONS
@@ -71,7 +71,7 @@ def attach(app, settings, profile, params, pipe):
     owners = app.state.desktop_service
     cookie = secrets.token_urlsafe(48)
     params.setdefault("revoked", threading.Event())
-    prefs = Preferences(profile, params, pipe)
+    prefs = (preferences or Preferences)(profile, params, pipe)
     app.include_router(center_routes(sessions, authorize, settings.qq_app_id))
 
     @app.get("/_app/open")
@@ -150,6 +150,8 @@ def attach(app, settings, profile, params, pipe):
         else:
             raise HTTPException(404)
         return pulse()
+    if boundary:
+        return boundary(app, prefs.port(), params["native"], cookie)
     return origin_boundary(app, int(os.environ["FISH_MAC_PORT"]), params["native"], cookie)
 
 

@@ -26,7 +26,7 @@ test = ["pytest>=8,<10"]
 build-number = 13011
 
 [tool.setuptools.packages.find]
-include = ["app*", "macapp*"]
+include = ["app*", "macapp*", "winapp*"]
 
 [tool.setuptools.package-data]
 "macapp" = ["*.mjs"]

@@ -1,6 +1,5 @@
 """Local, owner-only control of the independent desktop host."""
 
-import fcntl
 import hmac
 import json
 import os
@@ -34,6 +33,24 @@ def private_directory(path):
 
 
 def device_key(path, create=False):
+    if sys.platform == "win32":
+        from app.core.win_vault import protect
+        path = Path(path)
+        if create:
+            path.mkdir(parents=True, exist_ok=True)
+        key = path / "device.dpapi"
+        if path.resolve() != path.absolute() or key.is_symlink():
+            raise ValueError("设备目录无效")
+        if create and not key.exists():
+            data = protect(secrets.token_urlsafe(40).encode())
+            try:
+                with key.open("xb") as writer:
+                    writer.write(data)
+            except FileExistsError:
+                pass
+        if key.stat().st_size > 2048:
+            raise ValueError("设备密钥无效")
+        return protect(key.read_bytes(), True).decode("ascii")
     if create:
         private_directory(path)
         temp = path / ("key-" + secrets.token_hex(8))
@@ -115,6 +132,9 @@ class PetWindow:
         return len(key) >= 32 and secrets.compare_digest(value.encode(), key.encode())
 
     def request(self, action):
+        if sys.platform == "win32":
+            # Windows live control is provided only by the injected Device.
+            raise FileNotFoundError("未连接 Windows 桌宠宿主")
         if "\n" in action or "\r" in action:
             raise ValueError("仅允许单条桌宠命令")
         with socket.socket(socket.AF_UNIX) as client:
@@ -159,6 +179,7 @@ class PetWindow:
     def action(self, action):
         if sys.platform != "darwin":
             raise ValueError("桌宠窗口仅支持 macOS")
+        import fcntl
         base = window_url(self.directory)
         private_directory(self.directory)
         with (self.directory / "launch.lock").open("a") as lock:

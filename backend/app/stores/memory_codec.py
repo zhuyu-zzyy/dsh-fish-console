@@ -2,7 +2,7 @@
 
 import json
 import os
-from app.core.native_runtime import node_executable
+from app.core.native_runtime import node_executable, native_environment
 import subprocess
 from app.core.memory_assets import ROOT
 
@@ -19,8 +19,9 @@ def codec(op, **data):
             [node, str(ROOT / "integrations/memory/codec.mjs")],
             input=json.dumps(dict(op=op, **data)).encode(),
             capture_output=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             timeout=25,
-            env={"PATH": os.defpath, "NODE_NO_WARNINGS": "1"},
+            env=native_environment(NODE_NO_WARNINGS="1"),
             check=True,
         )
         return json.loads(result.stdout)

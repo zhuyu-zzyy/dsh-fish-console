@@ -226,7 +226,7 @@ class Preferences:
     def state(self, build, schema, pet, win, dnd, qq):
         c = self.p.options()
         view = {k: c.get(k, "") for k in ("db_socket", "db_user", "db_name", "qq_app_id")}
-        flags = read_private(self.p.runtime / "app-flags.json", {})
+        flags = self.flags()
         statuses = {"ready": "已连接", "connecting": "连接中", "starting": "启动中", "stale": "连接待确认",
                     "stopped": "已停止", "reconnecting": "重新连接中", "disabled": "已关闭"}
         qq_state = statuses.get(qq["state"], "状态未知")
@@ -241,7 +241,7 @@ class Preferences:
             names = {"qq_secret":"QQ", "kimi_key":"Kimi", "db_password":"数据库"}
             notice = "、".join(sorted(names[k] for k in invalid)) + " 凭证与连接目标不匹配，已停用。请重新填写。"
         return {**view, "version": self.p.version, "build": build, "schema": schema,
-                "port": int(os.environ["FISH_MAC_PORT"]), "kimi_configured": bool(self.vault.get("kimi_key")),
+                "port": self.port(), "kimi_configured": bool(self.vault.get("kimi_key")),
                 "kimi_url": c.get("kimi_url", Settings.base_url), "kimi_state": self.gateway.status,
                 "model_available": bool(self.vault.get("kimi_key")) and not isinstance(self.gateway, NoModel),
                 "has_kimi_item": bool(self.raw.get("kimi_key")), "has_qq_item": bool(self.raw.get("qq_secret")),
@@ -253,6 +253,15 @@ class Preferences:
                 "database_mode": c["database_mode"], "db_port": c.get("db_port", 5432),
                 "needs_setup": not c.get("setup_completed"), "pending_restart": self.revoked.is_set(),
                 "qa": self.p.qa, "notice": notice, **_caption_state(pet)}
+
+    def flags(self):
+        return read_private(self.p.runtime / "app-flags.json", {})
+
+    def port(self):
+        return int(os.environ["FISH_MAC_PORT"])
+
+    def write_options(self, config):
+        atomic(self.p.options_file, config)
 
     def configure(self, body, owners):
         with self.guard:
@@ -347,7 +356,7 @@ class Preferences:
             self._save_vault(raw)
         try:
             if config != previous:
-                atomic(self.p.options_file, config)
+                self.write_options(config)
         except OSError:
             if changed:
                 try:

@@ -5,7 +5,6 @@ import asyncio
 import base64
 from contextlib import suppress
 from datetime import UTC, datetime
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -289,8 +288,11 @@ class DesktopHost:
             if error is None:
                 self.uncertain_input = None
 
+    async def next_message(self):
+        return await self.native.stdout.readline()
+
     async def read_native(self):
-        while line := await self.native.stdout.readline():
+        while line := await self.next_message():
             msg = json.loads(line)
             kind = msg.get("kind")
             if kind == "ready":
@@ -609,6 +611,7 @@ class DesktopHost:
 
 
 def main():
+    import fcntl
     parser = argparse.ArgumentParser()
     parser.add_argument("--directory", type=Path, required=True)
     parser.add_argument("--url", required=True)
